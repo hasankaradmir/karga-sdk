@@ -308,3 +308,30 @@ func TestRenderErrorsRedactWriteOnly(t *testing.T) {
 		}
 	}
 }
+
+// TestWriteOnlyFormsAndMutation: the writeOnly check sees the values as given even when a template
+// unsets them (sprig changes the map it gets), and finds them base64 encoded without padding or
+// escaped by quote and toJson (SC-11).
+func TestWriteOnlyFormsAndMutation(t *testing.T) {
+	pkg := func(tpl string) *Package {
+		return &Package{Metadata: Metadata{APIVersion: "karga.io/v1alpha1", Name: "p", Version: "1.0.0", Runtime: Runtime{Supported: []string{"docker"}}},
+			Values:    map[string]any{"password": `hunt"er2`},
+			Schema:    []byte(`{"type":"object","properties":{"password":{"type":"string","writeOnly":true}}}`),
+			Templates: map[string][]byte{"w.yaml": []byte("apiVersion: karga.io/v1alpha1\nkind: Workload\nmetadata: {name: web}\nspec:\n  image: nginx\n  environment:\n" + tpl)}}
+	}
+	for _, tpl := range []string{
+		"    PW: {{ .Values.password | quote }}\n",
+		"    PW: '{{ .Values.password | toJson }}'\n",
+		"    PW: {{ .Values.password | b64enc | trimSuffix \"=\" }}\n",
+		"    {{- $pw := .Values.password }}{{ $_ := unset .Values \"password\" }}\n    PW: {{ $pw | quote }}\n",
+	} {
+		_, err := Render(pkg(tpl), Options{ReleaseName: "r"})
+		if err == nil || !strings.Contains(err.Error(), "uses the writeOnly value password") {
+			t.Fatalf("%q: want a refusal, got %v", tpl, err)
+		}
+	}
+	m := &Manifest{Values: map[string]any{"password": `hunt"er2`}, SecretPaths: [][]string{{"password"}}}
+	if got := m.Redact(`a hunt\"er2 b aHVudCJlcjI c`); got != "a <redacted> b <redacted> c" {
+		t.Fatalf("redact: %q", got)
+	}
+}
