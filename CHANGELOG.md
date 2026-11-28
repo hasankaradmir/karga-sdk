@@ -88,6 +88,9 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
 - Built and checked with Go 1.27.4 and govulncheck 1.10.0.
 
 ### Fixed
+- `--set` expressions are bounded as a whole: 1 MiB between them (`MaxSetBytes`), and 100000 list
+  elements they add between them. Each index was bounded (10000), but many sets indexing different
+  lists could still make karga-server allocate without end.
 - Security: the writeOnly check and `Manifest.Secrets` see the values as given: templates render with
   a copy, so sprig's `set`/`unset` can no longer remove a writeOnly value before the check. They
   also find a value base64 encoded without padding or with the URL alphabet, and escaped as `quote`

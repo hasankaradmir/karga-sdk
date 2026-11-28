@@ -250,10 +250,12 @@ func Overrides(v ValueSources, defaults map[string]any) (map[string]any, error) 
 	}
 	seed := values.Merge(defaults, vals)
 	sets := map[string]any{}
-	for _, s := range v.Sets {
-		if err := (values.Set{Expr: s.Expr, String: s.String}).Apply(sets, seed); err != nil {
-			return nil, err
-		}
+	vs := make([]values.Set, len(v.Sets))
+	for i, s := range v.Sets {
+		vs[i] = values.Set{Expr: s.Expr, String: s.String}
+	}
+	if err := values.ApplySets(vs, sets, seed); err != nil {
+		return nil, err
 	}
 	return values.Overlay(vals, sets), nil
 }
