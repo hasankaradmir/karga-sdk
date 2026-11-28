@@ -10,6 +10,10 @@ import (
 // maxListIndex bounds a[N] so a typo cannot allocate a huge list.
 const maxListIndex = 10000
 
+// maxListGrowth bounds the list elements all the sets of a render add (SC-10): each index is
+// bounded, but many sets indexing different lists would still allocate without end.
+const maxListGrowth = 100000
+
 // Set is a --set expression ("a.b=1,c[0]=x"), or a --set-string one when String. Values of a --set
 // are typed (int, bool, null); null stores nil, which Merge turns into a key deletion.
 // shortcut: the {a,b} list literal is not supported; add it if users ask.
@@ -22,6 +26,23 @@ type Set struct {
 // m does not hold yet, the list starts as a copy of the one at the same path in seed (the values s
 // changes): a[1]=x keeps a[0].
 func (s Set) Apply(m, seed map[string]any) error {
+	grown := 0
+	return s.apply(m, seed, &grown)
+}
+
+// ApplySets applies sets to m in order, as Apply does, with one bound on the list elements they
+// add between them.
+func ApplySets(sets []Set, m, seed map[string]any) error {
+	grown := 0
+	for _, s := range sets {
+		if err := s.apply(m, seed, &grown); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s Set) apply(m, seed map[string]any, grown *int) error {
 	if m == nil {
 		return errors.New("Set.Apply: nil map")
 	}
@@ -39,7 +60,7 @@ func (s Set) Apply(m, seed map[string]any) error {
 			return fmt.Errorf("--set %q: %w", expr, err)
 		}
 		val := typed(unescape(raw), s.String)
-		if _, err := set(m, seed, steps, val); err != nil {
+		if _, err := set(m, seed, steps, val, grown); err != nil {
 			return fmt.Errorf("--set %q: %w", expr, err)
 		}
 	}
@@ -83,7 +104,7 @@ func parseKey(key string) ([]step, error) {
 }
 
 // set sets val at steps in cur; seed is what cur overrides at the same place.
-func set(cur, seed any, steps []step, val any) (any, error) {
+func set(cur, seed any, steps []step, val any, grown *int) (any, error) {
 	if len(steps) == 0 {
 		return val, nil
 	}
@@ -94,14 +115,17 @@ func set(cur, seed any, steps []step, val any) (any, error) {
 		if !ok && cur == nil {
 			list, _ = deepCopy(seedList).([]any)
 		}
-		for len(list) <= s.index {
-			list = append(list, nil)
+		if add := s.index + 1 - len(list); add > 0 {
+			if *grown += add; *grown > maxListGrowth {
+				return nil, fmt.Errorf("the sets add more than %d list elements", maxListGrowth)
+			}
+			list = append(list, make([]any, add)...)
 		}
 		var childSeed any
 		if s.index < len(seedList) {
 			childSeed = seedList[s.index]
 		}
-		child, err := set(list[s.index], childSeed, steps[1:], val)
+		child, err := set(list[s.index], childSeed, steps[1:], val, grown)
 		if err != nil {
 			return nil, err
 		}
@@ -114,7 +138,7 @@ func set(cur, seed any, steps []step, val any) (any, error) {
 		m = map[string]any{}
 	}
 	seedMap, _ := seed.(map[string]any)
-	child, err := set(m[s.key], seedMap[s.key], steps[1:], val)
+	child, err := set(m[s.key], seedMap[s.key], steps[1:], val, grown)
 	if err != nil {
 		return nil, err
 	}

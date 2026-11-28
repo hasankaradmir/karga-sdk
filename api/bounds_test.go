@@ -24,6 +24,7 @@ func TestRequestBounds(t *testing.T) {
 		{"apply", GatewayApplyRequest{Source: "rollback 3"}, ""},
 		{"listener protocol", Listener{Name: "x", Port: 80, Protocol: "udp"}, "tcp, http or https"},
 		{"too many sets", InstallRequest{Name: "shop", Values: ValuesInput{Sets: make([]Set, MaxSets+1)}}, "--set"},
+		{"sets too long", InstallRequest{Name: "shop", Values: ValuesInput{Sets: []Set{{Expr: "a=" + strings.Repeat("x", MaxSetBytes)}}}}, "bytes"},
 		{"too many files", UpgradeRequest{Name: "shop", Values: ValuesInput{Files: make([][]byte, MaxValueFiles+1)}}, "files"},
 	} {
 		err := tc.req.Validate()
