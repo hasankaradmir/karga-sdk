@@ -175,16 +175,19 @@ func (d GatewayDocument) Validate() error {
 }
 
 // GatewayApplyRequest applies a gateway document. Source says what it comes from for the history
-// ("apply" if empty, "rollback 3"). The server refuses a plan whose Risk is not Confirmed.
+// ("apply" if empty, "rollback 3"). The server refuses a plan whose Risk is not Confirmed, and,
+// when ExpectRevision is set (API 4.2), settings no longer at that revision (ErrConflict): the
+// plan the user agreed to was made against it.
 type GatewayApplyRequest struct {
 	GatewayDocument
-	Source    string `json:"source,omitempty"`
-	Confirmed bool   `json:"confirmed,omitempty"`
+	Source         string `json:"source,omitempty"`
+	Confirmed      bool   `json:"confirmed,omitempty"`
+	ExpectRevision int    `json:"expectRevision,omitempty"`
 }
 
 // Validate checks the document's size and the source, which the history shows.
 func (r GatewayApplyRequest) Validate() error {
-	return errors.Join(r.GatewayDocument.Validate(), oneLine("source", r.Source, MaxSource))
+	return errors.Join(r.GatewayDocument.Validate(), oneLine("source", r.Source, MaxSource), nonNegative("expectRevision", r.ExpectRevision))
 }
 
 // GatewayExportRequest names a revision of the gateway settings (0: the current one).

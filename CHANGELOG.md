@@ -6,6 +6,10 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
 ## [Unreleased]
 
 ### Added
+- API 4.2: `GatewayPlan.Revision`, the revision of the settings in force a gateway diff compares
+  with, and `GatewayApplyRequest.ExpectRevision`: the server refuses the apply (`ErrConflict`) when
+  the settings are no longer at that revision, so a change agreed to on one diff cannot land on
+  settings someone else changed since (0: no check, as before).
 - `StatusUnreadable` (`unreadable`): a release karga-server lists though it cannot read its state
   file.
 - API 4.1: `ReconcileRequest.EmptyVolumes` creates the release's Volumes that are missing in the
