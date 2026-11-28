@@ -125,6 +125,26 @@ func Render(p *Package, opts Options) (m *Manifest, err error) {
 	}
 
 	m = &Manifest{Package: p.Metadata, Overrides: overrides, Values: vals, SecretPaths: secretPaths}
+	if err := m.addOutputs(outs); err != nil {
+		return nil, err
+	}
+	rs := make([]resource.Resource, len(m.Documents))
+	for i, d := range m.Documents {
+		rs[i] = d.Resource
+	}
+	if err := resource.ValidateSet(rs); err != nil {
+		return nil, err
+	}
+	if err := m.checkWriteOnly(); err != nil {
+		return nil, err
+	}
+	m.Notes = m.Redact(m.Notes)
+	return m, nil
+}
+
+// addOutputs decodes the rendered templates into m's documents; the notes template is m's notes.
+// An error names the template, and the document and line of the output when it holds several.
+func (m *Manifest) addOutputs(outs []renderer.Output) error {
 	var errs []error
 	for _, o := range outs {
 		if o.Path == notesTemplate {
@@ -151,21 +171,7 @@ func Render(p *Package, opts Options) (m *Manifest, err error) {
 			m.Documents = append(m.Documents, Document{Source: o.Path, Content: strings.TrimSpace(doc), Resource: r})
 		}
 	}
-	if len(errs) > 0 {
-		return nil, errors.Join(errs...)
-	}
-	rs := make([]resource.Resource, len(m.Documents))
-	for i, d := range m.Documents {
-		rs[i] = d.Resource
-	}
-	if err := resource.ValidateSet(rs); err != nil {
-		return nil, err
-	}
-	if err := m.checkWriteOnly(); err != nil {
-		return nil, err
-	}
-	m.Notes = m.Redact(m.Notes)
-	return m, nil
+	return errors.Join(errs...)
 }
 
 // secretValues are the writeOnly values of vals, as text.

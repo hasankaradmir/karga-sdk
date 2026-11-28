@@ -497,7 +497,12 @@ func (c *Client) Exec(ctx context.Context, req ExecRequest) (int, error) {
 	// Canceling ctx ends the command's session; stop releases the watch when Exec returns.
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
-	stdout, stderr := opts.Stdout, opts.Stderr
+	return execOutput(ctx, conn, opts.Stdout, opts.Stderr)
+}
+
+// execOutput writes the command's output frames to stdout and stderr (nil: discarded) until its
+// exit code, or the error that ended it, arrives.
+func execOutput(ctx context.Context, conn io.Reader, stdout, stderr io.Writer) (int, error) {
 	if stdout == nil {
 		stdout = io.Discard
 	}
