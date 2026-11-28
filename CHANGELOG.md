@@ -88,6 +88,10 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
 - Built and checked with Go 1.27.4 and govulncheck 1.10.0.
 
 ### Fixed
+- Security: the writeOnly check and `Manifest.Secrets` see the values as given: templates render with
+  a copy, so sprig's `set`/`unset` can no longer remove a writeOnly value before the check. They
+  also find a value base64 encoded without padding or with the URL alphabet, and escaped as `quote`
+  and `toJson` write it (other transformations, a hash or `upper`, are not looked for).
 - A request to a known endpoint with another method than POST gets 405 (`Allow: POST`) and "use
   POST for <path>"; it was told to upgrade karga-server, as for an endpoint the server does not
   have.
