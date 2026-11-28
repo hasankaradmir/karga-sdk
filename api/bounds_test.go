@@ -21,9 +21,11 @@ func TestRequestBounds(t *testing.T) {
 		{"restore name with an escape", VolumeRestoreRequest{Release: "shop", Volume: "data", Name: "b\x1b[2J.tgz", Confirmed: true}, "control characters"},
 		{"apply source with an escape", GatewayApplyRequest{Source: "apply\x1b[31m"}, "control character"},
 		{"apply source too long", GatewayApplyRequest{Source: strings.Repeat("a", MaxSource+1)}, "more than"},
-		{"apply", GatewayApplyRequest{Source: "rollback 3"}, ""},
+		{"apply", GatewayApplyRequest{Source: "rollback 3", ExpectRevision: 3}, ""},
+		{"apply expected revision", GatewayApplyRequest{ExpectRevision: -1}, "expectRevision"},
 		{"listener protocol", Listener{Name: "x", Port: 80, Protocol: "udp"}, "tcp, http or https"},
 		{"too many sets", InstallRequest{Name: "shop", Values: ValuesInput{Sets: make([]Set, MaxSets+1)}}, "--set"},
+		{"sets too long", InstallRequest{Name: "shop", Values: ValuesInput{Sets: []Set{{Expr: "a=" + strings.Repeat("x", MaxSetBytes)}}}}, "bytes"},
 		{"too many files", UpgradeRequest{Name: "shop", Values: ValuesInput{Files: make([][]byte, MaxValueFiles+1)}}, "files"},
 	} {
 		err := tc.req.Validate()

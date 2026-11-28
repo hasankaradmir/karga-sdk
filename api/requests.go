@@ -175,16 +175,19 @@ func (d GatewayDocument) Validate() error {
 }
 
 // GatewayApplyRequest applies a gateway document. Source says what it comes from for the history
-// ("apply" if empty, "rollback 3"). The server refuses a plan whose Risk is not Confirmed.
+// ("apply" if empty, "rollback 3"). The server refuses a plan whose Risk is not Confirmed, and,
+// when ExpectRevision is set (API 4.2), settings no longer at that revision (ErrConflict): the
+// plan the user agreed to was made against it.
 type GatewayApplyRequest struct {
 	GatewayDocument
-	Source    string `json:"source,omitempty"`
-	Confirmed bool   `json:"confirmed,omitempty"`
+	Source         string `json:"source,omitempty"`
+	Confirmed      bool   `json:"confirmed,omitempty"`
+	ExpectRevision int    `json:"expectRevision,omitempty"`
 }
 
 // Validate checks the document's size and the source, which the history shows.
 func (r GatewayApplyRequest) Validate() error {
-	return errors.Join(r.GatewayDocument.Validate(), oneLine("source", r.Source, MaxSource))
+	return errors.Join(r.GatewayDocument.Validate(), oneLine("source", r.Source, MaxSource), nonNegative("expectRevision", r.ExpectRevision))
 }
 
 // GatewayExportRequest names a revision of the gateway settings (0: the current one).
@@ -350,6 +353,7 @@ const (
 	MaxEvents     = 10000   // operations per events request
 	MaxTail       = 100000  // log lines per container
 	MaxSets       = 1000    // --set expressions
+	MaxSetBytes   = 1 << 20 // bytes of all --set expressions
 	MaxValueFiles = 100     // -f files
 	MaxSource     = 200     // a gateway revision's source
 	MaxValueFile  = 4 << 20 // bytes of one -f file
@@ -360,6 +364,13 @@ func (v ValuesInput) Validate() error {
 	var err error
 	if len(v.Sets) > MaxSets {
 		err = fmt.Errorf("values: %d --set, more than %d", len(v.Sets), MaxSets)
+	}
+	n := 0
+	for _, s := range v.Sets {
+		n += len(s.Expr)
+	}
+	if n > MaxSetBytes {
+		err = errors.Join(err, fmt.Errorf("values: the --set expressions are %d bytes, more than %d", n, MaxSetBytes))
 	}
 	if len(v.Files) > MaxValueFiles {
 		err = errors.Join(err, fmt.Errorf("values: %d files, more than %d", len(v.Files), MaxValueFiles))

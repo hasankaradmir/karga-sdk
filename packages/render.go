@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/hasankaradmir/karga-sdk/internal/renderer"
@@ -112,7 +113,9 @@ func Render(p *Package, opts Options) (m *Manifest, err error) {
 		tpls[notesTemplate] = p.Notes
 	}
 	outs, err := renderer.Render(tpls, renderer.Context{
-		Values:  vals,
+		// A copy: sprig's set and unset change the map they get, and the writeOnly check and
+		// Secrets below must see the values as given, not as a template left them.
+		Values:  values.Merge(vals, nil),
 		Release: renderer.Release{Name: opts.ReleaseName, Revision: opts.Revision},
 		Package: renderer.PackageInfo{Name: p.Metadata.Name, Version: p.Metadata.Version},
 		Files:   renderer.Files(p.Files),
@@ -122,6 +125,26 @@ func Render(p *Package, opts Options) (m *Manifest, err error) {
 	}
 
 	m = &Manifest{Package: p.Metadata, Overrides: overrides, Values: vals, SecretPaths: secretPaths}
+	if err := m.addOutputs(outs); err != nil {
+		return nil, err
+	}
+	rs := make([]resource.Resource, len(m.Documents))
+	for i, d := range m.Documents {
+		rs[i] = d.Resource
+	}
+	if err := resource.ValidateSet(rs); err != nil {
+		return nil, err
+	}
+	if err := m.checkWriteOnly(); err != nil {
+		return nil, err
+	}
+	m.Notes = m.Redact(m.Notes)
+	return m, nil
+}
+
+// addOutputs decodes the rendered templates into m's documents; the notes template is m's notes.
+// An error names the template, and the document and line of the output when it holds several.
+func (m *Manifest) addOutputs(outs []renderer.Output) error {
 	var errs []error
 	for _, o := range outs {
 		if o.Path == notesTemplate {
@@ -148,21 +171,7 @@ func Render(p *Package, opts Options) (m *Manifest, err error) {
 			m.Documents = append(m.Documents, Document{Source: o.Path, Content: strings.TrimSpace(doc), Resource: r})
 		}
 	}
-	if len(errs) > 0 {
-		return nil, errors.Join(errs...)
-	}
-	rs := make([]resource.Resource, len(m.Documents))
-	for i, d := range m.Documents {
-		rs[i] = d.Resource
-	}
-	if err := resource.ValidateSet(rs); err != nil {
-		return nil, err
-	}
-	if err := m.checkWriteOnly(); err != nil {
-		return nil, err
-	}
-	m.Notes = m.Redact(m.Notes)
-	return m, nil
+	return errors.Join(errs...)
 }
 
 // secretValues are the writeOnly values of vals, as text.
@@ -247,10 +256,12 @@ func Overrides(v ValueSources, defaults map[string]any) (map[string]any, error) 
 	}
 	seed := values.Merge(defaults, vals)
 	sets := map[string]any{}
-	for _, s := range v.Sets {
-		if err := (values.Set{Expr: s.Expr, String: s.String}).Apply(sets, seed); err != nil {
-			return nil, err
-		}
+	vs := make([]values.Set, len(v.Sets))
+	for i, s := range v.Sets {
+		vs[i] = values.Set{Expr: s.Expr, String: s.String}
+	}
+	if err := values.ApplySets(vs, sets, seed); err != nil {
+		return nil, err
 	}
 	return values.Overlay(vals, sets), nil
 }
@@ -310,10 +321,13 @@ func (m *Manifest) Secrets() []string {
 			}
 		}
 	}
-	// A template may pass a secret through b64enc (a Kubernetes habit); its encoding is as secret.
+	// A template may pass a secret through b64enc (a Kubernetes habit), quote or toJson; those
+	// forms are as secret.
 	for v := range maps.Clone(seen) {
 		if len(v) >= minWriteOnlyLen {
-			seen[base64.StdEncoding.EncodeToString([]byte(v))] = true
+			for _, f := range secretForms(v) {
+				seen[f] = true
+			}
 		}
 	}
 	out := make([]string, 0, len(seen))
@@ -329,6 +343,29 @@ func (m *Manifest) Secrets() []string {
 // real secret is longer.
 const minWriteOnlyLen = 4
 
+// secretForms are the other forms a template writes secret value v in: base64 (b64enc, and the
+// unpadded and URL alphabets), and escaped as quote and toJson do.
+// shortcut: other transformations (upper, a hash, b64enc of text around it) are not looked for.
+func secretForms(v string) []string {
+	b := []byte(v)
+	forms := []string{
+		base64.StdEncoding.EncodeToString(b), base64.RawStdEncoding.EncodeToString(b),
+		base64.URLEncoding.EncodeToString(b), base64.RawURLEncoding.EncodeToString(b),
+	}
+	quoted := strconv.Quote(v)
+	forms = append(forms, quoted[1:len(quoted)-1])
+	if j, err := json.Marshal(v); err == nil {
+		forms = append(forms, string(j[1:len(j)-1]))
+	}
+	out := forms[:0]
+	for _, f := range forms {
+		if f != v && !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 // checkWriteOnly refuses writeOnly values in resources other than Secrets: karga stores and shows
 // the specs of other resources (state, plans, diffs), and protects only Secret values.
 func (m *Manifest) checkWriteOnly() error {
@@ -339,9 +376,9 @@ func (m *Manifest) checkWriteOnly() error {
 			if !ok || len(sv) < minWriteOnlyLen {
 				continue
 			}
-			encoded := base64.StdEncoding.EncodeToString([]byte(sv))
+			forms := append([]string{sv}, secretForms(sv)...)
 			for _, d := range m.Documents {
-				if d.Resource.Kind == resource.KindSecret || !strings.Contains(d.Content, sv) && !strings.Contains(d.Content, encoded) {
+				if d.Resource.Kind == resource.KindSecret || !slices.ContainsFunc(forms, func(f string) bool { return strings.Contains(d.Content, f) }) {
 					continue
 				}
 				errs = append(errs, fmt.Errorf("templates/%s: %s %q uses the writeOnly value %s: put it in a Secret and mount it, or pass it with a *_FILE variable",

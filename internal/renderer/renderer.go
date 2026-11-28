@@ -4,6 +4,7 @@ package renderer
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"path"
 	"sort"
 	"strings"
@@ -157,6 +158,20 @@ func funcMap(root *template.Template, b *budget) template.FuncMap {
 	}
 	fm[tickFunc] = b.tick
 
+	maps.Copy(fm, nestingFuncs(root, b))
+	maps.Copy(fm, dataFuncs())
+	for name, fn := range fm {
+		if name != tickFunc {
+			fm[name] = bounded(name, fn)
+		}
+	}
+	return fm
+}
+
+// nestingFuncs are include and tpl: they run a template one level deeper, sharing the depth so
+// they cannot recurse through each other, within the budget.
+func nestingFuncs(root *template.Template, b *budget) template.FuncMap {
+	fm := template.FuncMap{}
 	// nest runs fn one level deeper; include and tpl share the depth so they cannot recurse through each other.
 	nest := func(what string, fn func(*limitedBuffer) error) (string, error) {
 		if b.depth >= maxIncludeDepth {
@@ -194,6 +209,13 @@ func funcMap(root *template.Template, b *budget) template.FuncMap {
 			return nil
 		})
 	}
+	return fm
+}
+
+// dataFuncs are karga's own helpers (required, toYaml, fromYaml) and text/template's print,
+// printf and println, overridden to be bounded too.
+func dataFuncs() template.FuncMap {
+	fm := template.FuncMap{}
 	fm["required"] = func(msg string, v any) (any, error) {
 		if v == nil {
 			return nil, fmt.Errorf("%s", msg)
@@ -217,18 +239,12 @@ func funcMap(root *template.Template, b *budget) template.FuncMap {
 		}
 		return m, nil
 	}
-	// text/template's own print, printf and println, overridden to be bounded too.
 	fm["print"], fm["println"] = fmt.Sprint, fmt.Sprintln
 	fm["printf"] = func(format string, args ...any) (string, error) {
 		if err := checkFormat(format); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf(format, args...), nil
-	}
-	for name, fn := range fm {
-		if name != tickFunc {
-			fm[name] = bounded(name, fn)
-		}
 	}
 	return fm
 }

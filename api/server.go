@@ -1,12 +1,14 @@
 package api
 
 import (
+	"bufio"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -460,23 +462,11 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, err)
 		return
 	}
-	hj, ok := w.(http.Hijacker)
+	conn, buf, ok := s.upgradeExec(w)
 	if !ok {
-		s.writeError(w, errors.New("exec: the connection cannot be upgraded"))
-		return
-	}
-	conn, buf, err := hj.Hijack()
-	if err != nil {
-		s.writeError(w, err)
 		return
 	}
 	defer func() { _ = conn.Close() }()
-	if _, err := buf.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: karga-exec\r\nConnection: Upgrade\r\n\r\n"); err != nil {
-		return
-	}
-	if err := buf.Flush(); err != nil {
-		return
-	}
 	out := &frameWriter{w: conn}
 	// The request's context, with what the server put in it (who asked); the hijacked connection's
 	// end cancels it through the input loop below.
@@ -496,34 +486,7 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request) {
 	}
 	go func() { // input from the client; a closed connection ends the command
 		defer cancel()
-		for {
-			typ, p, err := readFrame(buf)
-			if err != nil {
-				if stdin != nil {
-					_ = stdin.CloseWithError(err)
-				}
-				return
-			}
-			switch typ {
-			case frameStdin:
-				if stdin != nil {
-					if _, err := stdin.Write(p); err != nil {
-						return
-					}
-				}
-			case frameStdinEOF:
-				if stdin != nil {
-					_ = stdin.Close()
-				}
-			case frameResize:
-				if size, err := parseResize(p); err == nil && req.TTY {
-					select {
-					case resize <- size:
-					default:
-					}
-				}
-			}
-		}
+		execInput(buf, stdin, resize, req.TTY)
 	}()
 	code, err := s.b.Exec(ctx, ExecRequest{Release: req.Release, Workload: req.Workload, ExecOptions: opts})
 	if err != nil {
@@ -533,4 +496,60 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = out.frame(frameExit, []byte(strconv.Itoa(code)))
+}
+
+// upgradeExec takes over the connection of an exec request and switches it to exec frames; it
+// says why it could not (an error response), or returns the connection.
+func (s *Server) upgradeExec(w http.ResponseWriter) (net.Conn, *bufio.ReadWriter, bool) {
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		s.writeError(w, errors.New("exec: the connection cannot be upgraded"))
+		return nil, nil, false
+	}
+	conn, buf, err := hj.Hijack()
+	if err != nil {
+		s.writeError(w, err)
+		return nil, nil, false
+	}
+	if _, err := buf.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: karga-exec\r\nConnection: Upgrade\r\n\r\n"); err == nil {
+		err = buf.Flush()
+		if err == nil {
+			return conn, buf, true
+		}
+	}
+	_ = conn.Close()
+	return nil, nil, false
+}
+
+// execInput passes the client's frames to the command: stdin (nil: none), its end, and terminal
+// resizes (tty). It returns when the connection ends, which ends stdin with the error.
+func execInput(buf *bufio.ReadWriter, stdin *io.PipeWriter, resize chan<- [2]uint, tty bool) {
+	for {
+		typ, p, err := readFrame(buf)
+		if err != nil {
+			if stdin != nil {
+				_ = stdin.CloseWithError(err)
+			}
+			return
+		}
+		switch typ {
+		case frameStdin:
+			if stdin != nil {
+				if _, err := stdin.Write(p); err != nil {
+					return
+				}
+			}
+		case frameStdinEOF:
+			if stdin != nil {
+				_ = stdin.Close()
+			}
+		case frameResize:
+			if size, err := parseResize(p); err == nil && tty {
+				select {
+				case resize <- size:
+				default:
+				}
+			}
+		}
+	}
 }

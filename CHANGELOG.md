@@ -6,6 +6,10 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
 ## [Unreleased]
 
 ### Added
+- API 4.2: `GatewayPlan.Revision`, the revision of the settings in force a gateway diff compares
+  with, and `GatewayApplyRequest.ExpectRevision`: the server refuses the apply (`ErrConflict`) when
+  the settings are no longer at that revision, so a change agreed to on one diff cannot land on
+  settings someone else changed since (0: no check, as before).
 - `StatusUnreadable` (`unreadable`): a release karga-server lists though it cannot read its state
   file.
 - API 4.1: `ReconcileRequest.EmptyVolumes` creates the release's Volumes that are missing in the
@@ -88,6 +92,13 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
 - Built and checked with Go 1.27.4 and govulncheck 1.10.0.
 
 ### Fixed
+- `--set` expressions are bounded as a whole: 1 MiB between them (`MaxSetBytes`), and 100000 list
+  elements they add between them. Each index was bounded (10000), but many sets indexing different
+  lists could still make karga-server allocate without end.
+- Security: the writeOnly check and `Manifest.Secrets` see the values as given: templates render with
+  a copy, so sprig's `set`/`unset` can no longer remove a writeOnly value before the check. They
+  also find a value base64 encoded without padding or with the URL alphabet, and escaped as `quote`
+  and `toJson` write it (other transformations, a hash or `upper`, are not looked for).
 - A request to a known endpoint with another method than POST gets 405 (`Allow: POST`) and "use
   POST for <path>"; it was told to upgrade karga-server, as for an endpoint the server does not
   have.

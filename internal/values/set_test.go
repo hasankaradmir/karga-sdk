@@ -2,6 +2,8 @@ package values
 
 import (
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -97,5 +99,21 @@ func TestSetEditsTheListItOverrides(t *testing.T) {
 	}
 	if seed["hosts"].([]any)[1] != "b" {
 		t.Fatal("the seed was changed")
+	}
+}
+
+// TestSetsBoundListGrowth: sets indexing many lists cannot add more than maxListGrowth elements
+// between them (SC-10); up to it they apply.
+func TestSetsBoundListGrowth(t *testing.T) {
+	var sets []Set
+	for i := range maxListGrowth / (maxListIndex + 1) {
+		sets = append(sets, Set{Expr: "l" + strconv.Itoa(i) + "[" + strconv.Itoa(maxListIndex) + "]=1"})
+	}
+	if err := ApplySets(sets, map[string]any{}, nil); err != nil {
+		t.Fatalf("within the bound: %v", err)
+	}
+	sets = append(sets, Set{Expr: "more[" + strconv.Itoa(maxListIndex) + "]=1"})
+	if err := ApplySets(sets, map[string]any{}, nil); err == nil || !strings.Contains(err.Error(), "list elements") {
+		t.Fatalf("beyond the bound: %v", err)
 	}
 }
