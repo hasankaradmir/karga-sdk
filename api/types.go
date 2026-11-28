@@ -335,6 +335,9 @@ type GatewayPlan struct {
 	Changes  []GatewayChange `json:"changes"`
 	Problems []string        `json:"problems,omitempty"`
 	Risk     string          `json:"risk,omitempty"`
+	// Revision is the revision of the settings in force the plan compares with (0: none applied;
+	// API 4.2): GatewayApplyRequest.ExpectRevision.
+	Revision int `json:"revision,omitempty"`
 }
 
 // GatewayRevision is one applied revision of the gateway settings: who applied it, and how
