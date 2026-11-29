@@ -5,17 +5,20 @@ import "time"
 // The views of releases, revisions, operations and plans that travel between the CLI and the
 // server. The server keeps its own state model and maps it to these; they change only with the API.
 
+// ReleaseStatus is where a release is in its lifecycle.
+type ReleaseStatus string
+
 // Release statuses.
 const (
-	StatusPending      = "pending"
-	StatusDeploying    = "deploying"
-	StatusDeployed     = "deployed"
-	StatusUpgrading    = "upgrading"
-	StatusFailed       = "failed"
-	StatusUninstalling = "uninstalling"
-	StatusUninstalled  = "uninstalled"
+	StatusPending      ReleaseStatus = "pending"
+	StatusDeploying    ReleaseStatus = "deploying"
+	StatusDeployed     ReleaseStatus = "deployed"
+	StatusUpgrading    ReleaseStatus = "upgrading"
+	StatusFailed       ReleaseStatus = "failed"
+	StatusUninstalling ReleaseStatus = "uninstalling"
+	StatusUninstalled  ReleaseStatus = "uninstalled"
 	// StatusUnreadable is a release whose state file karga-server cannot read; its status says why.
-	StatusUnreadable = "unreadable"
+	StatusUnreadable ReleaseStatus = "unreadable"
 )
 
 // Release is an installed instance of a package.
@@ -24,35 +27,38 @@ type Release struct {
 	PackageName    string `json:"package"`
 	PackageVersion string `json:"version"`
 	// CurrentRevision is the last successfully deployed revision; 0 if none.
-	CurrentRevision int       `json:"revision"`
-	Status          string    `json:"status"`
-	CreatedAt       time.Time `json:"createdAt"`
-	UpdatedAt       time.Time `json:"updatedAt"`
+	CurrentRevision int           `json:"revision"`
+	Status          ReleaseStatus `json:"status"`
+	CreatedAt       time.Time     `json:"createdAt"`
+	UpdatedAt       time.Time     `json:"updatedAt"`
 	// Paused releases are left alone by the reconciler.
 	Paused bool `json:"paused,omitempty"`
 }
 
+// RevisionStatus is what became of a revision.
+type RevisionStatus string
+
 // Revision statuses.
 const (
-	RevisionPending  = "pending"
-	RevisionDeployed = "deployed"
-	RevisionFailed   = "failed"
+	RevisionPending  RevisionStatus = "pending"
+	RevisionDeployed RevisionStatus = "deployed"
+	RevisionFailed   RevisionStatus = "failed"
 	// RevisionSuperseded is a deployed revision a later deployment replaced.
-	RevisionSuperseded = "superseded"
+	RevisionSuperseded RevisionStatus = "superseded"
 )
 
 // Revision is one immutable desired configuration of a release.
 type Revision struct {
-	Release        string    `json:"release"`
-	Number         int       `json:"revision"`
-	PackageName    string    `json:"package"`
-	PackageVersion string    `json:"version"`
-	PackageDigest  string    `json:"packageDigest"`
-	ValuesDigest   string    `json:"valuesDigest"`
-	ManifestDigest string    `json:"manifestDigest"`
-	Status         string    `json:"status"`
-	Description    string    `json:"description"`
-	CreatedAt      time.Time `json:"createdAt"`
+	Release        string         `json:"release"`
+	Number         int            `json:"revision"`
+	PackageName    string         `json:"package"`
+	PackageVersion string         `json:"version"`
+	PackageDigest  string         `json:"packageDigest"`
+	ValuesDigest   string         `json:"valuesDigest"`
+	ManifestDigest string         `json:"manifestDigest"`
+	Status         RevisionStatus `json:"status"`
+	Description    string         `json:"description"`
+	CreatedAt      time.Time      `json:"createdAt"`
 }
 
 // AppliedResource is one resource of a release as it is applied on the runtime.
@@ -63,21 +69,40 @@ type AppliedResource struct {
 	RuntimeName string `json:"runtimeName"`
 }
 
+// OperationStatus is where an operation is.
+type OperationStatus string
+
 // Operation statuses.
 const (
-	OperationRunning   = "running"
-	OperationSucceeded = "succeeded"
-	OperationFailed    = "failed"
-	OperationAborted   = "aborted"
+	OperationRunning   OperationStatus = "running"
+	OperationSucceeded OperationStatus = "succeeded"
+	OperationFailed    OperationStatus = "failed"
+	OperationAborted   OperationStatus = "aborted"
+)
+
+// OperationType is what an operation does: a user's command, or karga-server's own (reconcile,
+// resume).
+type OperationType string
+
+// Operation types.
+const (
+	OpInstall       OperationType = "install"
+	OpUpgrade       OperationType = "upgrade"
+	OpRollback      OperationType = "rollback"
+	OpUninstall     OperationType = "uninstall"
+	OpReconcile     OperationType = "reconcile"
+	OpResume        OperationType = "resume"
+	OpVolumeBackup  OperationType = "volume-backup"
+	OpVolumeRestore OperationType = "volume-restore" // also an undo-restore
 )
 
 // Operation is a mutating command on a release and what it did.
 type Operation struct {
-	ID       int64  `json:"id"`
-	Release  string `json:"release"`
-	Type     string `json:"type"`
-	Revision int    `json:"revision"`
-	Status   string `json:"status"`
+	ID       int64           `json:"id"`
+	Release  string          `json:"release"`
+	Type     OperationType   `json:"type"`
+	Revision int             `json:"revision"`
+	Status   OperationStatus `json:"status"`
 	// Actor is who asked for it: a user of the karga CLI, or karga-server (repairs, resumes).
 	Actor string `json:"actor,omitempty"`
 	Steps []Step `json:"steps,omitempty"`
@@ -88,21 +113,36 @@ type Operation struct {
 	FinishedAt time.Time `json:"finishedAt,omitzero"`
 }
 
-// Step is one runtime action of an operation.
+// Step is one runtime action of an operation. Action is what it did (create, start, restart,
+// sync, ...).
 type Step struct {
-	Kind   string `json:"kind"`
-	Name   string `json:"name"`
-	Action string `json:"action"`
-	Status string `json:"status"`
-	Error  string `json:"error,omitempty"`
+	Kind   string     `json:"kind"`
+	Name   string     `json:"name"`
+	Action string     `json:"action"`
+	Status StepStatus `json:"status"`
+	Error  string     `json:"error,omitempty"`
 }
+
+// StepStatus is how a step ended.
+type StepStatus string
+
+// Step statuses. StepKept: the change failed before anything running was touched, the previous
+// state still serves.
+const (
+	StepDone   StepStatus = "done"
+	StepFailed StepStatus = "failed"
+	StepKept   StepStatus = "kept-previous"
+)
+
+// Action is what a plan or a diff does to a resource.
+type Action string
 
 // Actions in a plan or a diff.
 const (
-	ActionCreate    = "create"
-	ActionUpdate    = "update"
-	ActionDelete    = "delete"
-	ActionUnchanged = "unchanged"
+	ActionCreate    Action = "create"
+	ActionUpdate    Action = "update"
+	ActionDelete    Action = "delete"
+	ActionUnchanged Action = "unchanged"
 )
 
 // Plan is the ordered set of changes from the applied state to a manifest.
@@ -114,7 +154,7 @@ type Plan struct {
 type Change struct {
 	Kind   string        `json:"kind"`
 	Name   string        `json:"name"`
-	Action string        `json:"action"`
+	Action Action        `json:"action"`
 	Fields []FieldChange `json:"fields,omitempty"`
 	// Strategy is how a workload update is applied (recreate or replace); StrategyReason says why
 	// a requested replace fell back to recreate.
@@ -135,7 +175,7 @@ type FieldChange struct {
 type ResourceDiff struct {
 	Kind   string        `json:"kind"`
 	Name   string        `json:"name"`
-	Action string        `json:"action"` // create, update or delete (from the first to the second)
+	Action Action        `json:"action"` // create, update or delete (from the first to the second)
 	Fields []FieldChange `json:"fields,omitempty"`
 }
 

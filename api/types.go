@@ -8,11 +8,14 @@ import (
 // KindProxy is the kind of the release proxy in plans and status reports; packages do not write it.
 const KindProxy = "Proxy"
 
+// Protocol is a gateway listener's protocol.
+type Protocol string
+
 // Listener protocols.
 const (
-	ProtocolTCP   = "tcp"
-	ProtocolHTTP  = "http"
-	ProtocolHTTPS = "https"
+	ProtocolTCP   Protocol = "tcp"
+	ProtocolHTTP  Protocol = "http"
+	ProtocolHTTPS Protocol = "https"
 )
 
 // CommonOptions apply to every mutating command. Zero values leave the choice to the server.
@@ -62,11 +65,11 @@ type ValuesInput struct {
 
 // Result describes what a mutating command did.
 type Result struct {
-	Release  string `json:"release"`
-	Revision int    `json:"revision"`
-	From     int    `json:"from"`
-	Status   string `json:"status"`
-	DryRun   bool   `json:"dryRun,omitempty"`
+	Release  string        `json:"release"`
+	Revision int           `json:"revision"`
+	From     int           `json:"from"`
+	Status   ReleaseStatus `json:"status"`
+	DryRun   bool          `json:"dryRun,omitempty"`
 	// NoOp is set when an install found the release already deployed with the same package and values.
 	NoOp bool `json:"noop,omitempty"`
 	Plan Plan `json:"plan"`
@@ -183,10 +186,10 @@ type ResourceStatus struct {
 	RuntimeName string `json:"runtimeName"`
 	Revision    int    `json:"revision"`
 	// Desired is "applied", or "failed" when the last attempt to apply it failed.
-	Desired string `json:"desired"`
+	Desired DesiredState `json:"desired"`
 	// Actual is the runtime state: running/healthy, exited, present or missing.
-	Actual string `json:"actual"`
-	Health string `json:"health,omitempty"`
+	Actual ActualState `json:"actual"`
+	Health Health      `json:"health,omitempty"`
 	// Backend is the alias a proxy routes to.
 	Backend string `json:"backend,omitempty"`
 	// Restarts counts restarts by the runtime; OOMKilled says the last run hit the memory limit.
@@ -194,25 +197,32 @@ type ResourceStatus struct {
 	OOMKilled bool `json:"oomKilled,omitempty"`
 }
 
+// DesiredState, ActualState and Health are what a ResourceStatus says.
+type (
+	DesiredState string
+	ActualState  string
+	Health       string
+)
+
 // What ResourceStatus says. Desired is what the state records; Actual what the runtime has (a
 // container's state for workloads and proxies); Health a workload's health check.
 const (
-	DesiredApplied = "applied"
-	DesiredFailed  = "failed" // the resource's last apply failed
+	DesiredApplied DesiredState = "applied"
+	DesiredFailed  DesiredState = "failed" // the resource's last apply failed
 
-	ActualCreated   = "created"
-	ActualRunning   = "running"
-	ActualExited    = "exited"
-	ActualMissing   = "missing"
-	ActualPresent   = "present"    // a Network or Volume exists
-	ActualRouted    = "routed"     // a Service's ports go to a backend
-	ActualNotRouted = "not routed" // a Service's ports go nowhere yet
-	ActualFile      = "file"       // a Config or Secret, kept as files
+	ActualCreated   ActualState = "created"
+	ActualRunning   ActualState = "running"
+	ActualExited    ActualState = "exited"
+	ActualMissing   ActualState = "missing"
+	ActualPresent   ActualState = "present"    // a Network or Volume exists
+	ActualRouted    ActualState = "routed"     // a Service's ports go to a backend
+	ActualNotRouted ActualState = "not routed" // a Service's ports go nowhere yet
+	ActualFile      ActualState = "file"       // a Config or Secret, kept as files
 
-	HealthNone      = "none" // no health check
-	HealthStarting  = "starting"
-	HealthHealthy   = "healthy"
-	HealthUnhealthy = "unhealthy"
+	HealthNone      Health = "none" // no health check
+	HealthStarting  Health = "starting"
+	HealthHealthy   Health = "healthy"
+	HealthUnhealthy Health = "unhealthy"
 )
 
 // Healthy reports whether the resource is applied and runs well: present, not exited, routed to a
@@ -251,7 +261,7 @@ type StatusReport struct {
 // ReconcileStatus is the reconciliation part of a status report.
 type ReconcileStatus struct {
 	Last   time.Time         `json:"last,omitempty"`
-	Status string            `json:"status,omitempty"`
+	Status OperationStatus   `json:"status,omitempty"`
 	Error  string            `json:"error,omitempty"`
 	GaveUp map[string]string `json:"gaveUp,omitempty"`
 }
@@ -279,9 +289,9 @@ type ReconcileResult struct {
 // Listener is a port the gateway serves on every listen address. A tcp listener belongs to one
 // service; http and https listeners are shared by host and path.
 type Listener struct {
-	Name     string `json:"name"`
-	Port     int    `json:"port"`
-	Protocol string `json:"protocol"`
+	Name     string   `json:"name"`
+	Port     int      `json:"port"`
+	Protocol Protocol `json:"protocol"`
 	ListenerOptions
 }
 
