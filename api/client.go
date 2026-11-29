@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/hasankaradmir/karga-sdk/internal/archive"
 	"github.com/hasankaradmir/karga-sdk/internal/wire"
@@ -20,18 +21,82 @@ import (
 
 // Client talks to karga-server on a unix socket. It implements Remote.
 type Client struct {
-	socket string
-	hc     *http.Client
+	socket    string
+	hc        *http.Client
+	timeout   time.Duration // of the calls that only read (WithTimeout)
+	userAgent string
 }
 
 var _ Remote = (*Client)(nil)
 
-// NewClient returns a client for the server listening on socket.
-func NewClient(socket string) *Client {
-	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+// Option configures a Client.
+type Option func(*Client)
+
+// WithHTTPClient makes the client send its requests with hc. Its transport, when an
+// *http.Transport, is copied and dials the socket; another RoundTripper is used as it is.
+func WithHTTPClient(hc *http.Client) Option { return func(c *Client) { c.hc = hc } }
+
+// WithTimeout bounds each call that only reads (List, Status, the gateway's reads, ...); 0, the
+// default, does not. Deployments, uninstalls, streams and exec run as long as their context lets
+// them.
+func WithTimeout(d time.Duration) Option { return func(c *Client) { c.timeout = d } }
+
+// WithUserAgent names the client in its requests' User-Agent (default "karga-sdk/<API version>").
+func WithUserAgent(ua string) Option { return func(c *Client) { c.userAgent = ua } }
+
+// FromEnv takes the socket from KARGA_SOCKET when NewClient was given none.
+func FromEnv() Option {
+	return func(c *Client) {
+		if s := os.Getenv("KARGA_SOCKET"); c.socket == "" && s != "" {
+			c.socket = s
+		}
 	}
-	return &Client{socket: socket, hc: &http.Client{Transport: &http.Transport{DialContext: dial, DisableCompression: true}}}
+}
+
+// NewClient returns a client for the server listening on socket ("": DefaultSocket, or what
+// FromEnv finds).
+func NewClient(socket string, opts ...Option) *Client {
+	c := &Client{socket: socket, userAgent: "karga-sdk/" + Version}
+	for _, o := range opts {
+		o(c)
+	}
+	if c.socket == "" {
+		c.socket = DefaultSocket
+	}
+	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", c.socket)
+	}
+	switch t := c.hcTransport(); {
+	case c.hc == nil:
+		c.hc = &http.Client{Transport: &http.Transport{DialContext: dial, DisableCompression: true}}
+	case t != nil:
+		t = t.Clone()
+		t.DialContext, t.DisableCompression = dial, true
+		hc := *c.hc
+		hc.Transport = t
+		c.hc = &hc
+	}
+	return c
+}
+
+func (c *Client) hcTransport() *http.Transport {
+	if c.hc == nil {
+		return nil
+	}
+	if c.hc.Transport == nil {
+		return http.DefaultTransport.(*http.Transport)
+	}
+	t, _ := c.hc.Transport.(*http.Transport)
+	return t
+}
+
+// Socket is the socket the client connects to.
+func (c *Client) Socket() string { return c.socket }
+
+// Close closes the client's idle connections.
+func (c *Client) Close() error {
+	c.hc.CloseIdleConnections()
+	return nil
 }
 
 func (c *Client) post(ctx context.Context, path string, body io.Reader, header http.Header) (*http.Response, error) {
@@ -43,6 +108,7 @@ func (c *Client) post(ctx context.Context, path string, body io.Reader, header h
 		req.Header[k] = v
 	}
 	req.Header.Set(wire.Header, Version)
+	req.Header.Set("User-Agent", c.userAgent)
 	resp, err := c.hc.Do(req)
 	if err != nil {
 		var op *net.OpError
@@ -89,6 +155,16 @@ func call[Out any](ctx context.Context, c *Client, path string, in any) (Out, er
 }
 
 // do is call for operations that answer nothing.
+// read is call for a call that only reads: it is bounded by WithTimeout.
+func read[Out any](ctx context.Context, c *Client, path string, in any) (Out, error) {
+	if c.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, c.timeout)
+		defer cancel()
+	}
+	return call[Out](ctx, c, path, in)
+}
+
 func do(ctx context.Context, c *Client, path string, in any) error {
 	_, err := call[struct{}](ctx, c, path, in)
 	return err
@@ -96,7 +172,7 @@ func do(ctx context.Context, c *Client, path string, in any) error {
 
 // Version returns the server's version.
 func (c *Client) Version(ctx context.Context) (ServerVersion, error) {
-	return call[ServerVersion](ctx, c, "/v1/server/version", struct{}{})
+	return read[ServerVersion](ctx, c, "/v1/server/version", struct{}{})
 }
 
 // maxPackageArchive bounds a package archive the client sends: it travels base64-encoded in a
@@ -214,18 +290,18 @@ func (c *Client) Uninstall(ctx context.Context, req UninstallRequest) (*Result, 
 
 // List implements Backend.
 func (c *Client) List(ctx context.Context) ([]Release, error) {
-	return call[[]Release](ctx, c, "/v1/release/list", struct{}{})
+	return read[[]Release](ctx, c, "/v1/release/list", struct{}{})
 }
 
 // History implements Backend.
 func (c *Client) History(ctx context.Context, req ReleaseRequest) ([]Revision, error) {
-	return call[[]Revision](ctx, c, "/v1/release/history", req)
+	return read[[]Revision](ctx, c, "/v1/release/history", req)
 }
 
 // Values implements Backend. Numbers keep their kind: an integer comes back an int64, not a
 // float64 that YAML would print as 1e+06.
 func (c *Client) Values(ctx context.Context, req ValuesRequest) (map[string]any, error) {
-	raw, err := call[json.RawMessage](ctx, c, "/v1/release/values", req)
+	raw, err := read[json.RawMessage](ctx, c, "/v1/release/values", req)
 	if err != nil {
 		return nil, err
 	}
@@ -262,12 +338,12 @@ func numbers(v any) any {
 
 // Notes implements Backend.
 func (c *Client) Notes(ctx context.Context, req RevisionRequest) (string, error) {
-	return call[string](ctx, c, "/v1/release/notes", req)
+	return read[string](ctx, c, "/v1/release/notes", req)
 }
 
 // Manifest implements Backend.
 func (c *Client) Manifest(ctx context.Context, req RevisionRequest) ([]resource.Resource, error) {
-	docs, err := call[[]json.RawMessage](ctx, c, "/v1/release/manifest", req)
+	docs, err := read[[]json.RawMessage](ctx, c, "/v1/release/manifest", req)
 	if err != nil {
 		return nil, err
 	}
@@ -284,22 +360,22 @@ func (c *Client) Manifest(ctx context.Context, req RevisionRequest) ([]resource.
 
 // Status implements Backend.
 func (c *Client) Status(ctx context.Context, req ReleaseRequest) (*StatusReport, error) {
-	return call[*StatusReport](ctx, c, "/v1/release/status", req)
+	return read[*StatusReport](ctx, c, "/v1/release/status", req)
 }
 
 // Diff implements Backend.
 func (c *Client) Diff(ctx context.Context, req DiffRequest) (*RevisionDiff, error) {
-	return call[*RevisionDiff](ctx, c, "/v1/release/diff", req)
+	return read[*RevisionDiff](ctx, c, "/v1/release/diff", req)
 }
 
 // Resources implements Backend.
 func (c *Client) Resources(ctx context.Context, req ReleaseRequest) ([]AppliedResource, error) {
-	return call[[]AppliedResource](ctx, c, "/v1/release/resources", req)
+	return read[[]AppliedResource](ctx, c, "/v1/release/resources", req)
 }
 
 // Events implements Backend.
 func (c *Client) Events(ctx context.Context, req EventsRequest) ([]Operation, error) {
-	return call[[]Operation](ctx, c, "/v1/release/events", req)
+	return read[[]Operation](ctx, c, "/v1/release/events", req)
 }
 
 // Reconcile implements Backend.

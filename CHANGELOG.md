@@ -14,6 +14,10 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   `GatewayListenerRequest`, `Listener.Validate`). A client of API 4 gets `incompatible`.
 
 ### Added
+- Client options: `api.NewClient(socket, opts...)` with `WithHTTPClient`, `WithTimeout` (bounds the
+  calls that only read), `WithUserAgent` (default `karga-sdk/<API version>`) and `FromEnv`
+  (`KARGA_SOCKET` when no socket is given; `""` is `DefaultSocket`). `Client.Socket` and
+  `Client.Close`.
 - `resource.RestartPolicies`, `resource.Protocols` and `resource.ValidPort`: the sets a Workload is
   checked against, which karga-server checks its runtime requests against too.
 - The template functions are a snapshot (`internal/renderer/testdata/funcs.txt`): a sprig upgrade

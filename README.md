@@ -52,7 +52,8 @@ most 10000 files and 32 MiB.
 ## Talking to karga-server
 
 ```go
-c := api.NewClient(api.DefaultSocket) // /run/karga/karga.sock
+c := api.NewClient("", api.FromEnv(), api.WithTimeout(30*time.Second)) // $KARGA_SOCKET or /run/karga/karga.sock
+defer c.Close()
 rels, err := c.List(ctx)
 res, err := c.Upgrade(ctx, api.UpgradeRequest{Name: "cache", Package: "./redis",
 	Values: api.ValuesInput{Sets: []api.Set{{Expr: "image.tag=7.4"}}}}, func(e api.Event) { ... })
