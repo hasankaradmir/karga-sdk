@@ -67,6 +67,12 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   tests of API clients.
 
 ### Changed
+- **API 6.0 (breaking):** errors carry a reason. `api.Error` (exported) has the error's `Kind`
+  (`errors.Is` still finds `ErrNotFound`, `ErrConflict`, ...), its wire `Code` (kept when this client
+  does not know it) and `Reason`: `locked`, `interrupted`, `exists`, `port-in-use`,
+  `needs-confirmation` (`api.ReasonOf`; servers mark errors with `api.WithReason`). New kinds
+  `ErrUnavailable` (the server cannot reach its runtime, 503) and `ErrPermission` (403).
+  `Options.Classify` may return its kind with a reason (`WithReason`). A CLI of API 5 is refused.
 - `packages.Set` is the values engine's own type (an alias), so render no longer copies the sets.
   `packages.LintReleaseName` is no longer exported.
 - API 4.0. Volume backups stop the workloads writing to the volume by default (`VolumeBackupRequest.Live`

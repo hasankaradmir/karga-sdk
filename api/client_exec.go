@@ -84,7 +84,7 @@ func execOutput(ctx context.Context, conn io.Reader, stdout, stderr io.Writer) (
 			if json.Unmarshal(p, &e) != nil {
 				return -1, errors.New(string(p))
 			}
-			return -1, remote(e.Error, e.Code)
+			return -1, remote(e.Error, e.Code, e.Reason)
 		}
 	}
 }

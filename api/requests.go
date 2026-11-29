@@ -195,7 +195,7 @@ func confirmed(risk string, ok bool) error {
 	if risk == "" || ok {
 		return nil
 	}
-	return fmt.Errorf("confirmation needed: %s", risk)
+	return WithReason(fmt.Errorf("confirmation needed: %s", risk), ReasonNeedsConfirmation)
 }
 
 // ValidateStrategy checks a strategy that overrides every workload's updateStrategy: recreate,
