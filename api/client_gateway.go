@@ -6,22 +6,22 @@ import (
 
 // ListGatewayRoutes implements Backend.
 func (c *Client) ListGatewayRoutes(ctx context.Context) ([]Exposed, error) {
-	return call[[]Exposed](ctx, c, "/v1/gateway/routes", struct{}{})
+	return read[[]Exposed](ctx, c, "/v1/gateway/routes", struct{}{})
 }
 
 // GetGatewayHealth implements Backend.
 func (c *Client) GetGatewayHealth(ctx context.Context) (State, error) {
-	return call[State](ctx, c, "/v1/gateway/health", struct{}{})
+	return read[State](ctx, c, "/v1/gateway/health", struct{}{})
 }
 
 // GatewaySettings implements Backend.
 func (c *Client) GetGatewaySettings(ctx context.Context) (GatewaySettings, error) {
-	return call[GatewaySettings](ctx, c, "/v1/gateway/settings", struct{}{})
+	return read[GatewaySettings](ctx, c, "/v1/gateway/settings", struct{}{})
 }
 
 // DiffGateway implements Backend.
 func (c *Client) DiffGateway(ctx context.Context, doc GatewayDocument) (GatewayPlan, error) {
-	return call[GatewayPlan](ctx, c, "/v1/gateway/diff", doc)
+	return read[GatewayPlan](ctx, c, "/v1/gateway/diff", doc)
 }
 
 // ApplyGateway implements Backend.
@@ -31,10 +31,10 @@ func (c *Client) ApplyGateway(ctx context.Context, req GatewayApplyRequest) (Gat
 
 // GetGateway implements Backend.
 func (c *Client) GetGateway(ctx context.Context, req GatewayGetRequest) (GatewayDocument, error) {
-	return call[GatewayDocument](ctx, c, "/v1/gateway/get", req)
+	return read[GatewayDocument](ctx, c, "/v1/gateway/get", req)
 }
 
 // ListGatewayHistory implements Backend.
 func (c *Client) ListGatewayHistory(ctx context.Context) ([]GatewayRevision, error) {
-	return call[[]GatewayRevision](ctx, c, "/v1/gateway/history", struct{}{})
+	return read[[]GatewayRevision](ctx, c, "/v1/gateway/history", struct{}{})
 }
