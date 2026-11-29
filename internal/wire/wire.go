@@ -14,10 +14,10 @@ const (
 	TrailerResult = "X-Karga-Result"
 )
 
-// DeployRequest is the body of an install, upgrade or rollback; Package is the package as a .tgz.
+// DeployRequest is the body of a rollback, and the "request" part of an install or upgrade, a
+// multipart/form-data request whose "package" part is the package as a .tgz.
 type DeployRequest[Req any] struct {
-	Request Req    `json:"request"`
-	Package []byte `json:"package,omitempty"`
+	Request Req `json:"request"`
 }
 
 // DeployLine is one line of a deploy response: progress events (E), then the outcome (a result R
@@ -30,6 +30,14 @@ type DeployLine[E, R, V any] struct {
 	Code   string `json:"code,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	Done   bool   `json:"done,omitempty"`
+}
+
+// EventLine is one line of a WatchEvents response: an operation (O), or the error that ended it.
+type EventLine[O any] struct {
+	Operation *O     `json:"operation,omitempty"`
+	Error     string `json:"error,omitempty"`
+	Code      string `json:"code,omitempty"`
+	Reason    string `json:"reason,omitempty"`
 }
 
 // ExecRequest opens an exec session.

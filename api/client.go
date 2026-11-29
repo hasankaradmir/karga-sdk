@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"mime/multipart"
 	"net"
 	"net/http"
+	"net/textproto"
 	"os"
 	"time"
 
@@ -175,8 +177,7 @@ func (c *Client) Version(ctx context.Context) (ServerVersion, error) {
 	return read[ServerVersion](ctx, c, "/v1/server/version", struct{}{})
 }
 
-// maxPackageArchive bounds a package archive the client sends: it travels base64-encoded in a
-// request of at most 64 MiB.
+// maxPackageArchive bounds a package archive the client sends.
 const maxPackageArchive = 32 << 20
 
 // packPackage reads a package directory or archive for the server.
@@ -199,12 +200,23 @@ func packPackage(path string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func (c *Client) deploy(ctx context.Context, path string, req any, progress func(Event)) (*Result, error) {
+// deploy sends an install, upgrade (pkg, the package archive, as a multipart request) or rollback
+// (pkg nil, as JSON) and follows its progress.
+func (c *Client) deploy(ctx context.Context, path string, req any, pkg []byte, progress func(Event)) (*Result, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.post(ctx, path, bytes.NewReader(body), nil)
+	var in io.Reader = bytes.NewReader(body)
+	var header http.Header
+	if pkg != nil {
+		pr, pw := io.Pipe()
+		mw := multipart.NewWriter(pw)
+		header = http.Header{"Content-Type": {mw.FormDataContentType()}}
+		go func() { pw.CloseWithError(writeDeploy(mw, body, pkg)) }()
+		in = pr
+	}
+	resp, err := c.post(ctx, path, in, header)
 	if err != nil {
 		return nil, err
 	}
@@ -213,6 +225,24 @@ func (c *Client) deploy(ctx context.Context, path string, req any, progress func
 		return nil, fmt.Errorf("%w: %w", ErrDetached, ctx.Err())
 	}
 	return line.Result, err
+}
+
+// writeDeploy writes a multipart deploy request: the request, then the package archive.
+func writeDeploy(mw *multipart.Writer, request, pkg []byte) error {
+	w, err := mw.CreateFormField("request")
+	if err == nil {
+		_, err = w.Write(request)
+	}
+	if err == nil {
+		w, err = mw.CreatePart(textproto.MIMEHeader{
+			"Content-Disposition": {`form-data; name="package"; filename="package.tgz"`},
+			"Content-Type":        {"application/gzip"},
+		})
+	}
+	if err == nil {
+		_, err = w.Write(pkg)
+	}
+	return errors.Join(err, mw.Close())
 }
 
 // follow reads the progress lines of a deploy response until its outcome, the last line.
@@ -266,7 +296,7 @@ func (c *Client) Install(ctx context.Context, req InstallRequest, progress func(
 	if err != nil {
 		return nil, err
 	}
-	return c.deploy(ctx, "/v1/release/install", wire.DeployRequest[InstallRequest]{Request: req, Package: pkg}, progress)
+	return c.deploy(ctx, "/v1/release/install", wire.DeployRequest[InstallRequest]{Request: req}, pkg, progress)
 }
 
 // Upgrade implements Backend.
@@ -275,12 +305,12 @@ func (c *Client) Upgrade(ctx context.Context, req UpgradeRequest, progress func(
 	if err != nil {
 		return nil, err
 	}
-	return c.deploy(ctx, "/v1/release/upgrade", wire.DeployRequest[UpgradeRequest]{Request: req, Package: pkg}, progress)
+	return c.deploy(ctx, "/v1/release/upgrade", wire.DeployRequest[UpgradeRequest]{Request: req}, pkg, progress)
 }
 
 // Rollback implements Backend.
 func (c *Client) Rollback(ctx context.Context, req RollbackRequest, progress func(Event)) (*Result, error) {
-	return c.deploy(ctx, "/v1/release/rollback", wire.DeployRequest[RollbackRequest]{Request: req}, progress)
+	return c.deploy(ctx, "/v1/release/rollback", wire.DeployRequest[RollbackRequest]{Request: req}, nil, progress)
 }
 
 // Uninstall implements Backend.
@@ -376,6 +406,46 @@ func (c *Client) Resources(ctx context.Context, req ReleaseRequest) ([]AppliedRe
 // Events implements Backend.
 func (c *Client) Events(ctx context.Context, req EventsRequest) ([]Operation, error) {
 	return read[[]Operation](ctx, c, "/v1/release/events", req)
+}
+
+// WatchEvents implements Backend: fn gets each operation the server sends until ctx ends (nil), fn
+// fails (its error) or the server stops (ErrDisconnected, or the error it sent).
+func (c *Client) WatchEvents(ctx context.Context, req EventsRequest, fn func(Operation) error) error {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return err
+	}
+	resp, err := c.post(ctx, "/v1/release/events/watch", bytes.NewReader(body), nil)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64<<10), maxLine)
+	for sc.Scan() {
+		var l wire.EventLine[Operation]
+		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
+			return fmt.Errorf("karga-server: %w", err)
+		}
+		if l.Error != "" {
+			return remote(l.Error, l.Code, Reason(l.Reason))
+		}
+		if l.Operation != nil {
+			if err := fn(*l.Operation); err != nil {
+				return err
+			}
+		}
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	if err := sc.Err(); err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return fmt.Errorf("%w: %w", ErrDisconnected, err)
+	}
+	return ErrDisconnected
 }
 
 // Reconcile implements Backend.

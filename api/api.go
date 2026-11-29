@@ -42,6 +42,10 @@ type Reader interface {
 	Diff(ctx context.Context, req DiffRequest) (*RevisionDiff, error)
 	Resources(ctx context.Context, req ReleaseRequest) ([]AppliedResource, error)
 	Events(ctx context.Context, req EventsRequest) ([]Operation, error)
+	// WatchEvents sends the newest req.Limit operations, oldest first, then each one that begins
+	// and, once more, each one sent running when it ends, until ctx ends (nil) or send fails.
+	// PollEvents implements it on Events.
+	WatchEvents(ctx context.Context, req EventsRequest, send func(Operation) error) error
 }
 
 // Streamer moves data in and out of a release's containers.

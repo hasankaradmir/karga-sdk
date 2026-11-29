@@ -78,6 +78,12 @@ func (r *recorder) Resources(_ context.Context, req api.ReleaseRequest) ([]api.A
 func (r *recorder) Events(_ context.Context, req api.EventsRequest) ([]api.Operation, error) {
 	return []api.Operation{{ID: 7}}, r.rec("Events", req)
 }
+func (r *recorder) WatchEvents(_ context.Context, req api.EventsRequest, send func(api.Operation) error) error {
+	if err := send(api.Operation{ID: 7}); err != nil {
+		return err
+	}
+	return r.rec("WatchEvents", req)
+}
 func (r *recorder) Logs(_ context.Context, req api.LogsRequest, w io.Writer) error {
 	_, _ = io.WriteString(w, "log line\n")
 	return r.rec("Logs", req)
@@ -186,6 +192,17 @@ func TestEveryEndpointRoundTrips(t *testing.T) {
 		{"Diff", func() (any, error) { return c.Diff(ctx, api.DiffRequest{Name: "shop", From: 1, To: 2}) }, api.DiffRequest{Name: "shop", From: 1, To: 2}},
 		{"Resources", func() (any, error) { return c.Resources(ctx, api.ReleaseRequest{Name: "shop"}) }, api.ReleaseRequest{Name: "shop"}},
 		{"Events", func() (any, error) { return c.Events(ctx, api.EventsRequest{AfterID: 3, Limit: 5}) }, api.EventsRequest{AfterID: 3, Limit: 5}},
+		{"WatchEvents", func() (any, error) {
+			var got []int64
+			err := c.WatchEvents(ctx, api.EventsRequest{Name: "shop", Limit: 5}, func(op api.Operation) error { got = append(got, op.ID); return nil })
+			if errors.Is(err, api.ErrDisconnected) { // the recorder ends the stream after one
+				err = nil
+			}
+			if err == nil && (len(got) != 1 || got[0] != 7) {
+				return nil, fmt.Errorf("watched %v", got)
+			}
+			return got, err
+		}, api.EventsRequest{Name: "shop", Limit: 5}},
 		{"Logs", func() (any, error) {
 			out.Reset()
 			err := c.Logs(ctx, api.LogsRequest{Release: "shop", Workloads: []string{"web"}, Tail: 10}, &out)

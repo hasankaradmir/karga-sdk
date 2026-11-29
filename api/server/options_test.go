@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -44,5 +45,16 @@ func TestClientOptionsAgainstAServer(t *testing.T) {
 	}
 	if _, err := c.Uninstall(context.Background(), api.UninstallRequest{Name: "shop", Confirmed: true}); err != nil {
 		t.Fatalf("a slow uninstall: %v", err)
+	}
+}
+
+// A package archive travels as the multipart request's second part; one past MaxRequest is refused
+// before it reaches the backend.
+func TestPackagePartIsBounded(t *testing.T) {
+	b := &recorder{}
+	sock := testsock.Serve(t, New(b, "dev", Options{MaxRequest: 64}))
+	_, err := api.NewClient(sock).Install(context.Background(), api.InstallRequest{Name: "shop", Package: demoPkg}, nil)
+	if !errors.Is(err, api.ErrInvalid) || !strings.Contains(err.Error(), "package larger than 64 bytes") || len(b.calls) != 0 {
+		t.Fatalf("got %v, calls %v", err, b.calls)
 	}
 }
