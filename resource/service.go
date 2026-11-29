@@ -15,7 +15,8 @@ type ServiceSpec struct {
 	Workload string        `json:"workload"`
 	Ports    []ServicePort `json:"ports"`
 	// Expose publishes service ports on listeners of the host gateway, which the host's
-	// administrator defines (karga gateway listener add); a package cannot open a listener.
+	// administrator defines in the gateway document (karga gateway edit); a package cannot open
+	// a listener.
 	Expose []Exposure `json:"expose,omitempty"`
 }
 

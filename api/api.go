@@ -59,17 +59,11 @@ type Reconciler interface {
 	Resume(ctx context.Context, req ReleaseRequest) error
 }
 
-// GatewayAdmin reads and changes the host gateway.
+// GatewayAdmin reads the host gateway and changes its settings, as documents only.
 type GatewayAdmin interface {
 	GatewayRoutes(ctx context.Context) ([]Exposed, error)
 	GatewayHealth(ctx context.Context) (State, error)
 	GatewaySettings(ctx context.Context) (Settings, map[string][]string, error)
-	SetGatewayAccessLog(ctx context.Context, req GatewayAccessLogRequest) error
-	SetGatewayListen(ctx context.Context, req GatewayListenRequest) error
-	AddGatewayListener(ctx context.Context, l Listener) error
-	// SetGatewayListener replaces the options of a listener; its port and protocol stay.
-	SetGatewayListener(ctx context.Context, req GatewayListenerSetRequest) error
-	RemoveGatewayListener(ctx context.Context, req GatewayListenerRequest) error
 	// DiffGateway compares a gateway document (kind Gateway) with the settings the gateway runs
 	// on; it changes nothing. ApplyGateway applies one as a new revision, or keeps the current
 	// revision when anything fails. ExportGateway returns a revision as a document (0: the
@@ -138,12 +132,12 @@ const (
 // request fields whose zero value keeps the old behaviour. A newer client still works with an older
 // server of the same Major; what the server lacks fails with a message to upgrade it.
 const (
-	Major = 4
-	Minor = 2
+	Major = 5
+	Minor = 0
 )
 
 // Version is the API version this package speaks: Major.Minor.
-const Version = "4.2"
+const Version = "5.0"
 
 const apiHeader = "Karga-Api"
 
