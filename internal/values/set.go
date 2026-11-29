@@ -18,8 +18,8 @@ const maxListGrowth = 100000
 // are typed (int, bool, null); null stores nil, which Merge turns into a key deletion.
 // shortcut: the {a,b} list literal is not supported; add it if users ask.
 type Set struct {
-	Expr   string
-	String bool
+	Expr   string `json:"expr"`
+	String bool   `json:"string,omitempty"`
 }
 
 // Apply applies s to m. A list replaces the one it overrides as a whole, so where s indexes a list

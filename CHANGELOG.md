@@ -14,6 +14,10 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   `GatewayListenerRequest`, `Listener.Validate`). A client of API 4 gets `incompatible`.
 
 ### Added
+- `resource.RestartPolicies`, `resource.Protocols` and `resource.ValidPort`: the sets a Workload is
+  checked against, which karga-server checks its runtime requests against too.
+- The template functions are a snapshot (`internal/renderer/testdata/funcs.txt`): a sprig upgrade
+  that adds one fails the tests until it is allowed or denied.
 - API 4.2: `GatewayPlan.Revision`, the revision of the settings in force a gateway diff compares
   with, and `GatewayApplyRequest.ExpectRevision`: the server refuses the apply (`ErrConflict`) when
   the settings are no longer at that revision, so a change agreed to on one diff cannot land on
@@ -63,6 +67,8 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   tests of API clients.
 
 ### Changed
+- `packages.Set` is the values engine's own type (an alias), so render no longer copies the sets.
+  `packages.LintReleaseName` is no longer exported.
 - API 4.0. Volume backups stop the workloads writing to the volume by default (`VolumeBackupRequest.Live`
   replaces `Stop`); a restore replaces the volume's files (`Merge` writes over them, as before) and keeps
   a restore point unless `NoRestorePoint`. `RestoreVolume` and `UndoRestoreVolume` stream progress

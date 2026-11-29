@@ -240,10 +240,16 @@ func (q *Quantity) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// RestartPolicies are a Workload's restart policies, Protocols its ports' protocols. karga-server
+// checks the runtime requests it makes against the same sets.
 var (
-	restartPolicies = map[string]bool{"always": true, "on-failure": true, "unless-stopped": true, "never": true}
-	pullPolicies    = map[string]bool{"always": true, "if-not-present": true, "never": true}
+	RestartPolicies = []string{"always", "on-failure", "unless-stopped", "never"}
+	Protocols       = []string{"tcp", "udp"}
+	pullPolicies    = []string{"always", "if-not-present", "never"}
 )
+
+// ValidPort reports whether n is a TCP or UDP port number (1-65535).
+func ValidPort(n int) bool { return n >= 1 && n <= 65535 }
 
 var routeHost = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
 
@@ -319,10 +325,10 @@ func (s *WorkloadSpec) validateImage() error {
 	case !imageRef.MatchString(s.Image):
 		errs = append(errs, fmt.Errorf("spec.image: %q is not an image reference ([registry/]repository[:tag][@sha256:digest])", s.Image))
 	}
-	if !restartPolicies[s.RestartPolicy] {
+	if !slices.Contains(RestartPolicies, s.RestartPolicy) {
 		errs = append(errs, fmt.Errorf("spec.restartPolicy: %q must be one of always, on-failure, unless-stopped, never", s.RestartPolicy))
 	}
-	if !pullPolicies[s.PullPolicy] {
+	if !slices.Contains(pullPolicies, s.PullPolicy) {
 		errs = append(errs, fmt.Errorf("spec.pullPolicy: %q must be one of always, if-not-present, never", s.PullPolicy))
 	}
 	return errors.Join(errs...)
@@ -363,10 +369,10 @@ func (s *WorkloadSpec) validatePorts() error {
 			errs = append(errs, fmt.Errorf("spec.ports[%d].name: %q is used twice", i, p.Name))
 		}
 		names[p.Name] = true
-		if p.ContainerPort < 1 || p.ContainerPort > 65535 {
+		if !ValidPort(p.ContainerPort) {
 			errs = append(errs, fmt.Errorf("spec.ports[%d].containerPort: %d out of range 1-65535", i, p.ContainerPort))
 		}
-		if p.Protocol != "tcp" && p.Protocol != "udp" {
+		if !slices.Contains(Protocols, p.Protocol) {
 			errs = append(errs, fmt.Errorf("spec.ports[%d].protocol: %q must be tcp or udp", i, p.Protocol))
 		}
 	}

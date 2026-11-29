@@ -39,10 +39,7 @@ type ValueSources struct {
 }
 
 // Set is a --set expression ("a.b=1,c[0]=x"), or a --set-string one when String.
-type Set struct {
-	Expr   string `json:"expr"`
-	String bool   `json:"string,omitempty"`
-}
+type Set = values.Set
 
 // Sets makes --set expressions (no --set-string) into Sets, in order.
 func Sets(exprs ...string) []Set {
@@ -256,11 +253,7 @@ func Overrides(v ValueSources, defaults map[string]any) (map[string]any, error) 
 	}
 	seed := values.Merge(defaults, vals)
 	sets := map[string]any{}
-	vs := make([]values.Set, len(v.Sets))
-	for i, s := range v.Sets {
-		vs[i] = values.Set{Expr: s.Expr, String: s.String}
-	}
-	if err := values.ApplySets(vs, sets, seed); err != nil {
+	if err := values.ApplySets(v.Sets, sets, seed); err != nil {
 		return nil, err
 	}
 	return values.Overlay(vals, sets), nil
