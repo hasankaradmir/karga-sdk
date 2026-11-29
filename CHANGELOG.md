@@ -67,6 +67,10 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   tests of API clients.
 
 ### Changed
+- **API 6.0 (breaking, Go only):** the views' statuses have types: `ReleaseStatus`, `RevisionStatus`,
+  `OperationStatus`, `OperationType` (new constants `OpInstall` ... `OpVolumeRestore`), `StepStatus`
+  (`StepDone`, `StepFailed`, `StepKept`), `Action`, `DesiredState`, `ActualState`, `Health` and
+  `Protocol`; the constants are of those types. The JSON is the same.
 - **API 6.0 (breaking):** errors carry a reason. `api.Error` (exported) has the error's `Kind`
   (`errors.Is` still finds `ErrNotFound`, `ErrConflict`, ...), its wire `Code` (kept when this client
   does not know it) and `Reason`: `locked`, `interrupted`, `exists`, `port-in-use`,
