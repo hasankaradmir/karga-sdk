@@ -5,6 +5,14 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+### Removed
+- **API 5.0 (breaking):** the gateway settings change through documents only (`DiffGateway`,
+  `ApplyGateway`). `SetGatewayAccessLog`, `SetGatewayListen`, `AddGatewayListener`,
+  `SetGatewayListener` and `RemoveGatewayListener` are gone from `GatewayAdmin` and `Client`, with
+  their endpoints (`/v1/gateway/access-log`, `/listen`, `/listeners/add|set|remove`) and requests
+  (`GatewayAccessLogRequest`, `GatewayListenRequest`, `GatewayListenerSetRequest`,
+  `GatewayListenerRequest`, `Listener.Validate`). A client of API 4 gets `incompatible`.
+
 ### Added
 - API 4.2: `GatewayPlan.Revision`, the revision of the settings in force a gateway diff compares
   with, and `GatewayApplyRequest.ExpectRevision`: the server refuses the apply (`ErrConflict`) when

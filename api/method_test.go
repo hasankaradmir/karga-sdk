@@ -29,4 +29,10 @@ func TestWrongMethodIsNotAnOldServer(t *testing.T) {
 	if _, e := ask(http.MethodPost, "/v1/no-such-thing"); !strings.Contains(e.Error, "does not know /v1/no-such-thing; upgrade karga-server") {
 		t.Fatalf("unknown path: %+v", e)
 	}
+	// API 5 changes the gateway settings through documents only.
+	for _, p := range []string{"/v1/gateway/access-log", "/v1/gateway/listen", "/v1/gateway/listeners/add", "/v1/gateway/listeners/set", "/v1/gateway/listeners/remove"} {
+		if _, e := ask(http.MethodPost, p); !strings.Contains(e.Error, "does not know "+p) {
+			t.Fatalf("%s: %+v", p, e)
+		}
+	}
 }

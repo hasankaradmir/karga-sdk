@@ -415,26 +415,6 @@ func (c *Client) GatewaySettings(ctx context.Context) (Settings, map[string][]st
 	return out.Settings, out.Users, err
 }
 
-// SetGatewayAccessLog implements Backend.
-func (c *Client) SetGatewayAccessLog(ctx context.Context, req GatewayAccessLogRequest) error {
-	return do(ctx, c, "/v1/gateway/access-log", req)
-}
-
-// SetGatewayListen implements Backend.
-func (c *Client) SetGatewayListen(ctx context.Context, req GatewayListenRequest) error {
-	return do(ctx, c, "/v1/gateway/listen", req)
-}
-
-// AddGatewayListener implements Backend.
-func (c *Client) AddGatewayListener(ctx context.Context, l Listener) error {
-	return do(ctx, c, "/v1/gateway/listeners/add", l)
-}
-
-// SetGatewayListener implements Backend.
-func (c *Client) SetGatewayListener(ctx context.Context, req GatewayListenerSetRequest) error {
-	return do(ctx, c, "/v1/gateway/listeners/set", req)
-}
-
 // DiffGateway implements Backend.
 func (c *Client) DiffGateway(ctx context.Context, doc GatewayDocument) (GatewayPlan, error) {
 	return call[GatewayPlan](ctx, c, "/v1/gateway/diff", doc)
@@ -453,11 +433,6 @@ func (c *Client) ExportGateway(ctx context.Context, req GatewayExportRequest) (G
 // GatewayHistory implements Backend.
 func (c *Client) GatewayHistory(ctx context.Context) ([]GatewayRevision, error) {
 	return call[[]GatewayRevision](ctx, c, "/v1/gateway/history", struct{}{})
-}
-
-// RemoveGatewayListener implements Backend.
-func (c *Client) RemoveGatewayListener(ctx context.Context, req GatewayListenerRequest) error {
-	return do(ctx, c, "/v1/gateway/listeners/remove", req)
 }
 
 // Exec implements Backend: the connection is upgraded and the streams travel as frames.
