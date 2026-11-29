@@ -114,19 +114,6 @@ func (r *recorder) GatewayHealth(context.Context) (State, error) {
 func (r *recorder) GatewaySettings(context.Context) (Settings, map[string][]string, error) {
 	return Settings{AccessLog: true}, map[string][]string{"web": {"shop"}}, r.rec("GatewaySettings", nil)
 }
-func (r *recorder) SetGatewayAccessLog(_ context.Context, req GatewayAccessLogRequest) error {
-	return r.rec("SetGatewayAccessLog", req)
-}
-func (r *recorder) SetGatewayListen(_ context.Context, req GatewayListenRequest) error {
-	return r.rec("SetGatewayListen", req)
-}
-func (r *recorder) AddGatewayListener(_ context.Context, l Listener) error {
-	return r.rec("AddGatewayListener", l)
-}
-
-func (r *recorder) SetGatewayListener(_ context.Context, req GatewayListenerSetRequest) error {
-	return r.rec("SetGatewayListener", req)
-}
 func (r *recorder) DiffGateway(_ context.Context, doc GatewayDocument) (GatewayPlan, error) {
 	return GatewayPlan{Changes: []GatewayChange{{Kind: "listener", Name: "web", Action: "change", Fields: []string{"timeout: - -> 30s"}}}},
 		r.rec("DiffGateway", doc)
@@ -142,10 +129,6 @@ func (r *recorder) ExportGateway(_ context.Context, req GatewayExportRequest) (G
 
 func (r *recorder) GatewayHistory(context.Context) ([]GatewayRevision, error) {
 	return []GatewayRevision{{Revision: 1, Source: "apply"}}, r.rec("GatewayHistory", nil)
-}
-
-func (r *recorder) RemoveGatewayListener(_ context.Context, req GatewayListenerRequest) error {
-	return r.rec("RemoveGatewayListener", req)
 }
 
 var _ Backend = (*recorder)(nil)
@@ -271,21 +254,6 @@ func TestEveryEndpointRoundTrips(t *testing.T) {
 			}
 			return s, err
 		}, nil},
-		{"SetGatewayAccessLog", func() (any, error) { return nil, c.SetGatewayAccessLog(ctx, GatewayAccessLogRequest{Enabled: true}) },
-			GatewayAccessLogRequest{Enabled: true}},
-		{"SetGatewayListen", func() (any, error) { return nil, c.SetGatewayListen(ctx, GatewayListenRequest{}) }, GatewayListenRequest{}},
-		{"AddGatewayListener", func() (any, error) {
-			return nil, c.AddGatewayListener(ctx, Listener{Name: "web", Port: 8080, Protocol: "http"})
-		},
-			Listener{Name: "web", Port: 8080, Protocol: "http"}},
-		{"SetGatewayListener", func() (any, error) {
-			return nil, c.SetGatewayListener(ctx, GatewayListenerSetRequest{Name: "web", ListenerOptions: ListenerOptions{Timeout: "30s", RateLimit: "100/s"}})
-		},
-			GatewayListenerSetRequest{Name: "web", ListenerOptions: ListenerOptions{Timeout: "30s", RateLimit: "100/s"}}},
-		{"RemoveGatewayListener", func() (any, error) {
-			return nil, c.RemoveGatewayListener(ctx, GatewayListenerRequest{Name: "web", Confirmed: true})
-		},
-			GatewayListenerRequest{Name: "web", Confirmed: true}},
 	}
 	if n := reflect.TypeFor[Backend]().NumMethod(); n != len(cases) {
 		t.Fatalf("%d cases for %d Backend methods", len(cases), n)
@@ -347,13 +315,11 @@ func TestInvalidRequestsNeverReachTheBackend(t *testing.T) {
 			_, err := c.Exec(ctx, ExecRequest{Release: "shop", Workload: "web"})
 			return err
 		},
-		"listener port":   func() error { return c.AddGatewayListener(ctx, Listener{Name: "web", Port: 70000}) },
 		"export revision": func() error { _, err := c.ExportGateway(ctx, GatewayExportRequest{Revision: -1}); return err },
 		"strategy": func() error {
 			_, err := c.Upgrade(ctx, UpgradeRequest{Name: "shop", Package: demoPkg, Strategy: "blue-green"}, nil)
 			return err
 		},
-		"listen on a name": func() error { return c.SetGatewayListen(ctx, GatewayListenRequest{Addresses: []string{""}}) },
 		// What cannot be changed back needs the user's agreement, whichever client sends it.
 		"unconfirmed uninstall": func() error { _, err := c.Uninstall(ctx, UninstallRequest{Name: "shop"}); return err },
 		"unconfirmed volume deletion": func() error {
@@ -368,10 +334,6 @@ func TestInvalidRequestsNeverReachTheBackend(t *testing.T) {
 			_, err := c.UndoRestoreVolume(ctx, VolumeUndoRestoreRequest{Release: "shop", Volume: "data"}, nil)
 			return err
 		},
-		"unconfirmed exposure": func() error {
-			return c.SetGatewayListen(ctx, GatewayListenRequest{Addresses: []string{"0.0.0.0"}})
-		},
-		"unconfirmed listener removal": func() error { return c.RemoveGatewayListener(ctx, GatewayListenerRequest{Name: "web"}) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := call(); !errors.Is(err, ErrInvalid) {
@@ -393,7 +355,7 @@ var required = map[string]bool{"name": true, "release": true, "workload": true, 
 func TestOptionalRequestFieldsAreOmitted(t *testing.T) {
 	for _, v := range []any{InstallRequest{}, UpgradeRequest{}, RollbackRequest{}, UninstallRequest{}, ReleaseRequest{}, RevisionRequest{},
 		ValuesRequest{}, DiffRequest{}, ReconcileRequest{}, EventsRequest{}, LogsRequest{}, VolumeBackupRequest{}, VolumeRestoreRequest{}, VolumeUndoRestoreRequest{},
-		GatewayAccessLogRequest{}, GatewayListenRequest{}, GatewayListenerRequest{}, Listener{}, CommonOptions{}, ValuesInput{}, Set{}, execRequest{}} {
+		CommonOptions{}, ValuesInput{}, Set{}, execRequest{}} {
 		typ := reflect.TypeOf(v)
 		for f := range typ.Fields() {
 			tag, ok := f.Tag.Lookup("json")
@@ -428,15 +390,13 @@ func TestErrorsAreRedacted(t *testing.T) {
 	}
 }
 
-// Only what cannot be changed back has a risk: a dry run, loopback addresses and an upgrade that
-// keeps volumes need no agreement.
+// Only what cannot be changed back has a risk: a dry run and an upgrade that keeps volumes need
+// no agreement.
 func TestRiskFreeRequests(t *testing.T) {
 	for name, r := range map[string]interface{ Risk() string }{
 		"dry-run uninstall": UninstallRequest{Name: "shop", DryRun: true},
 		"upgrade":           UpgradeRequest{Name: "shop"},
 		"dry-run deletion":  RollbackRequest{CommonOptions: CommonOptions{DryRun: true, DeleteVolumes: true}, Name: "shop"},
-		"loopback":          GatewayListenRequest{Addresses: []string{"127.0.0.1", "::1"}},
-		"default listen":    GatewayListenRequest{},
 	} {
 		if risk := r.Risk(); risk != "" {
 			t.Errorf("%s: %q", name, risk)

@@ -89,11 +89,6 @@ func NewServer(b Backend, version string, opts Options) *Server {
 		settings, users, err := b.GatewaySettings(ctx)
 		return gatewaySettings{settings, users}, err
 	}))
-	s.mux.HandleFunc("POST /v1/gateway/access-log", mutation(s, noResult(b.SetGatewayAccessLog)))
-	s.mux.HandleFunc("POST /v1/gateway/listen", mutation(s, noResult(b.SetGatewayListen)))
-	s.mux.HandleFunc("POST /v1/gateway/listeners/add", mutation(s, noResult(b.AddGatewayListener)))
-	s.mux.HandleFunc("POST /v1/gateway/listeners/set", mutation(s, noResult(b.SetGatewayListener)))
-	s.mux.HandleFunc("POST /v1/gateway/listeners/remove", mutation(s, noResult(b.RemoveGatewayListener)))
 	s.mux.HandleFunc("POST /v1/gateway/diff", handle(s, b.DiffGateway))
 	s.mux.HandleFunc("POST /v1/gateway/apply", mutation(s, b.ApplyGateway))
 	s.mux.HandleFunc("POST /v1/gateway/export", handle(s, b.ExportGateway))

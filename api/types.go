@@ -341,7 +341,7 @@ type GatewayPlan struct {
 }
 
 // GatewayRevision is one applied revision of the gateway settings: who applied it, and how
-// (Source: "apply", "listener add pg", "rollback 3").
+// (Source: "apply", "edit", "rollback 3"; API 4 also wrote "listener add pg").
 type GatewayRevision struct {
 	Revision int       `json:"revision"`
 	Time     time.Time `json:"time"`

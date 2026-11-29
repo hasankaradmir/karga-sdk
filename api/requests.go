@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"net"
-	"slices"
 	"strings"
 	"unicode"
 
@@ -120,43 +118,6 @@ func (r ExecRequest) Validate() error {
 	return err
 }
 
-// GatewayAccessLogRequest turns the host gateway's access log on or off.
-type GatewayAccessLogRequest struct {
-	Enabled bool `json:"enabled,omitempty"`
-}
-
-// GatewayListenRequest sets the addresses the host gateway listens on (none: the default).
-type GatewayListenRequest struct {
-	Addresses []string `json:"addresses,omitempty"`
-	Confirmed bool     `json:"confirmed,omitempty"` // see Risk
-}
-
-// Validate checks the addresses, and the confirmation.
-func (r GatewayListenRequest) Validate() error {
-	var err error
-	for _, a := range r.Addresses {
-		if net.ParseIP(a) == nil {
-			err = errors.Join(err, fmt.Errorf("addresses: %q is not an IP address", a))
-		}
-	}
-	return errors.Join(err, confirmed(r.Risk(), r.Confirmed))
-}
-
-// Risk says what setting the addresses exposes: another machine can reach an address that is not
-// a loopback one.
-func (r GatewayListenRequest) Risk() string {
-	if !slices.ContainsFunc(r.Addresses, func(a string) bool { ip := net.ParseIP(a); return ip != nil && !ip.IsLoopback() }) {
-		return ""
-	}
-	return fmt.Sprintf("every exposed service becomes reachable on %s, from other machines too", strings.Join(r.Addresses, ", "))
-}
-
-// GatewayListenerRequest names a listener of the host gateway, to remove.
-type GatewayListenerRequest struct {
-	Name      string `json:"name"`
-	Confirmed bool   `json:"confirmed,omitempty"` // see Risk
-}
-
 // MaxGatewayDocument bounds a gateway document.
 const MaxGatewayDocument = 1 << 20
 
@@ -197,25 +158,6 @@ type GatewayExportRequest struct {
 
 // Validate checks the revision.
 func (r GatewayExportRequest) Validate() error { return nonNegative("revision", r.Revision) }
-
-// GatewayListenerSetRequest replaces the options of a listener of the host gateway.
-type GatewayListenerSetRequest struct {
-	Name string `json:"name"`
-	ListenerOptions
-}
-
-// Validate checks the listener name.
-func (r GatewayListenerSetRequest) Validate() error { return dnsLabel("listener", r.Name) }
-
-// Validate checks the listener name, and the confirmation.
-func (r GatewayListenerRequest) Validate() error {
-	return errors.Join(dnsLabel("listener", r.Name), confirmed(r.Risk(), r.Confirmed))
-}
-
-// Risk says what removing the listener does.
-func (r GatewayListenerRequest) Risk() string {
-	return fmt.Sprintf("this removes listener %s from the gateway", r.Name)
-}
 
 // Validate checks the release name.
 func (r InstallRequest) Validate() error {
@@ -334,18 +276,6 @@ func (r VolumeUndoRestoreRequest) Validate() error {
 // Risk says what the undo replaces and stops.
 func (r VolumeUndoRestoreRequest) Risk() string {
 	return fmt.Sprintf("this stops the workloads using volume %s of %s and those that depend on them, and puts back the files it had before its last restore", r.Volume, r.Release)
-}
-
-// Validate checks the listener.
-func (l Listener) Validate() error {
-	err := dnsLabel("listener", l.Name)
-	if l.Port < 1 || l.Port > 65535 {
-		err = errors.Join(err, fmt.Errorf("port: %d must be between 1 and 65535", l.Port))
-	}
-	if l.Protocol != "tcp" && l.Protocol != "http" && l.Protocol != "https" {
-		err = errors.Join(err, fmt.Errorf("protocol: %q must be tcp, http or https", l.Protocol))
-	}
-	return err
 }
 
 // Bounds of what a request may ask for: a client cannot make the server hold or send more.
