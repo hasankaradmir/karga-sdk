@@ -160,12 +160,31 @@ func Decode(doc []byte) (Resource, error) {
 	return r, nil
 }
 
+// conversions bring a stored resource of an older apiVersion (the key) to APIVersion: its spec, as
+// JSON, is rewritten for its kind. A karga whose resources change their schema adds one for the
+// version it leaves, so state an older karga wrote stays readable.
+var conversions = map[string]func(kind string, spec json.RawMessage) (json.RawMessage, error){}
+
 // DecodeStored parses a spec karga stored itself (JSON, already validated when it was applied).
-// Fields an older karga wrote and this one no longer knows are ignored, so old state stays readable.
+// Fields an older karga wrote and this one no longer knows are ignored, so old state stays readable;
+// one of an older apiVersion is converted first; one of an apiVersion this karga does not know (a
+// newer karga's) is an error.
 func DecodeStored(doc []byte) (Resource, error) {
 	var h header
 	if err := json.Unmarshal(doc, &h); err != nil {
 		return Resource{}, err
+	}
+	switch v := h.APIVersion; {
+	case v == APIVersion, v == "": // "": recorded before apiVersions were stored
+		h.APIVersion = APIVersion
+	case conversions[v] != nil:
+		spec, err := conversions[v](h.Kind, h.Spec)
+		if err != nil {
+			return Resource{}, fmt.Errorf("%s %q: convert from %s: %w", h.Kind, h.Metadata.Name, v, err)
+		}
+		h.APIVersion, h.Spec = APIVersion, spec
+	default:
+		return Resource{}, fmt.Errorf("%s %q: apiVersion %q is not one this karga knows (%s); a newer karga wrote it", h.Kind, h.Metadata.Name, v, APIVersion)
 	}
 	mk, ok := newSpec[h.Kind]
 	if !ok {
