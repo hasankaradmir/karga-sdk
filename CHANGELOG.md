@@ -14,6 +14,8 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   `GatewayListenerRequest`, `Listener.Validate`). A client of API 4 gets `incompatible`.
 
 ### Added
+- `Reader.WatchEvents` (`/v1/release/events/watch`, JSON lines): the newest operations, then each one
+  that begins and, once more, each one that ends. `api.PollEvents` implements it on `Events`.
 - Client options: `api.NewClient(socket, opts...)` with `WithHTTPClient`, `WithTimeout` (bounds the
   calls that only read), `WithUserAgent` (default `karga-sdk/<API version>`) and `FromEnv`
   (`KARGA_SOCKET` when no socket is given; `""` is `DefaultSocket`). `Client.Socket` and
@@ -71,6 +73,10 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   tests of API clients.
 
 ### Changed
+- **API 6.0 (breaking):** an install or upgrade is a `multipart/form-data` request: its `request` part,
+  then the package archive as is (`package`), which the server writes to its temporary file as it
+  reads it; the archive no longer travels base64-encoded inside JSON (`wire.DeployRequest` has no
+  `Package`).
 - **API 6.0 (breaking, Go only):** the HTTP handler moved to `api/server`: `api.NewServer`,
   `api.Options` and `api.ClientContext` are `server.New`, `server.Options` and
   `server.ClientContext`. A client importing `api` no longer builds the server. `api.KindCode` gives

@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -84,6 +86,7 @@ func New(b api.Backend, version string, opts Options) *Server {
 	s.mux.HandleFunc("POST /v1/release/diff", handle(s, b.Diff))
 	s.mux.HandleFunc("POST /v1/release/resources", handle(s, b.Resources))
 	s.mux.HandleFunc("POST /v1/release/events", handle(s, b.Events))
+	s.mux.HandleFunc("POST /v1/release/events/watch", s.watchEvents)
 	s.mux.HandleFunc("POST /v1/release/reconcile", mutation(s, b.Reconcile))
 	s.mux.HandleFunc("POST /v1/release/pause", mutation(s, noResult(b.Pause)))
 	s.mux.HandleFunc("POST /v1/release/resume", mutation(s, noResult(b.Resume)))
@@ -197,7 +200,12 @@ func noResult[Req any](fn func(context.Context, Req) error) func(context.Context
 // decode reads the JSON request body into v; on failure it answers the request and returns false.
 // An empty body leaves v as it is.
 func (s *Server) decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(io.LimitReader(r.Body, s.opts.MaxRequest))
+	return s.decodeFrom(w, r.Body, v)
+}
+
+// decodeFrom decodes v from body as decode does.
+func (s *Server) decodeFrom(w http.ResponseWriter, body io.Reader, v any) bool {
+	dec := json.NewDecoder(io.LimitReader(body, s.opts.MaxRequest))
 	// A field this server does not know comes from a newer client: say so rather than ignore it.
 	dec.DisallowUnknownFields()
 	err := dec.Decode(v)
@@ -255,15 +263,8 @@ type deployLine = wire.DeployLine[api.Event, api.Result, api.VolumeResult]
 func deploy[Req any](s *Server, fn func(ctx context.Context, req Req, pkg string, progress func(api.Event)) (*api.Result, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req wire.DeployRequest[Req]
-		if !s.decode(w, r, &req) {
-			return
-		}
-		if err := validate(req.Request); err != nil {
-			s.writeError(w, err)
-			return
-		}
 		var pkgPath string
-		if req.Package != nil {
+		if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt == "multipart/form-data" {
 			dir, err := os.MkdirTemp(s.opts.TempDir, "karga-package-")
 			if err != nil {
 				s.writeError(w, err)
@@ -271,16 +272,91 @@ func deploy[Req any](s *Server, fn func(ctx context.Context, req Req, pkg string
 			}
 			defer func() { _ = os.RemoveAll(dir) }()
 			pkgPath = filepath.Join(dir, "package.tgz")
-			if err := os.WriteFile(pkgPath, req.Package, 0o600); err != nil {
-				s.writeError(w, err)
+			if !s.decodeWithPackage(w, r, &req, pkgPath) {
 				return
 			}
+		} else if !s.decode(w, r, &req) {
+			return
+		}
+		if err := validate(req.Request); err != nil {
+			s.writeError(w, err)
+			return
 		}
 		s.progressed(w, r, func(ctx context.Context, progress func(api.Event)) (deployLine, error) {
 			res, err := fn(ctx, req.Request, pkgPath, progress)
 			return deployLine{Result: res}, err
 		})
 	}
+}
+
+// watchEvents streams b.WatchEvents as JSON lines until the client goes away; an error that ends
+// it is the last line.
+func (s *Server) watchEvents(w http.ResponseWriter, r *http.Request) {
+	var req api.EventsRequest
+	if !s.decode(w, r, &req) {
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.WriteHeader(http.StatusOK)
+	rc := http.NewResponseController(w)
+	_ = rc.Flush()
+	enc := json.NewEncoder(w)
+	line := func(l wire.EventLine[api.Operation]) error {
+		_ = rc.SetWriteDeadline(time.Now().Add(writeTimeout))
+		if err := enc.Encode(l); err != nil {
+			return err
+		}
+		return rc.Flush()
+	}
+	err := s.b.WatchEvents(r.Context(), req, func(op api.Operation) error { return line(wire.EventLine[api.Operation]{Operation: &op}) })
+	if err != nil && r.Context().Err() == nil {
+		code, reason, _ := s.codeOf(err)
+		_ = line(wire.EventLine[api.Operation]{Error: s.message(err), Code: code, Reason: string(reason)})
+	}
+}
+
+// decodeWithPackage reads a multipart deploy request: its "request" part into req, then its
+// "package" part, the package archive, into the file pkg.
+func (s *Server) decodeWithPackage(w http.ResponseWriter, r *http.Request, req any, pkg string) bool {
+	mr, err := r.MultipartReader()
+	if err == nil {
+		var p *multipart.Part
+		if p, err = mr.NextPart(); err == nil && p.FormName() != "request" {
+			err = fmt.Errorf("the first part is %q, not request", p.FormName())
+		}
+		if err == nil {
+			if !s.decodeFrom(w, p, req) {
+				return false
+			}
+			if p, err = mr.NextPart(); err == nil && p.FormName() != "package" {
+				err = fmt.Errorf("the second part is %q, not package", p.FormName())
+			}
+		}
+		if err == nil {
+			err = saveLimited(p, pkg, s.opts.MaxRequest)
+		}
+	}
+	if err != nil {
+		s.writeError(w, fmt.Errorf("%w: %w", api.ErrInvalid, err))
+		return false
+	}
+	return true
+}
+
+// saveLimited writes r to the new file path, refusing more than max bytes.
+func saveLimited(r io.Reader, path string, max int64) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	n, err := io.Copy(f, io.LimitReader(r, max+1))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && n > max {
+		err = fmt.Errorf("package larger than %d bytes", max)
+	}
+	return err
 }
 
 // progressed streams an operation's progress events as JSON lines, then its outcome. The operation
