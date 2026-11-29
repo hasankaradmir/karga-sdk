@@ -73,6 +73,10 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   tests of API clients.
 
 ### Changed
+- `resource.DecodeStored` converts a stored resource of an older apiVersion through a registered
+  conversion and refuses one this SDK does not know (a newer karga's), instead of ignoring the
+  apiVersion. `packages.APIVersion` is Package.yaml's own constant (the same value), no longer the
+  resources'.
 - **API 6.0 (breaking):** an install or upgrade is a `multipart/form-data` request: its `request` part,
   then the package archive as is (`package`), which the server writes to its temporary file as it
   reads it; the archive no longer travels base64-encoded inside JSON (`wire.DeployRequest` has no

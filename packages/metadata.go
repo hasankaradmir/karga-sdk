@@ -9,8 +9,9 @@ import (
 	"github.com/hasankaradmir/karga-sdk/resource"
 )
 
-// APIVersion is the only Package.yaml apiVersion accepted: the resources'.
-const APIVersion = resource.APIVersion
+// APIVersion is the only Package.yaml apiVersion accepted. It is the package format's own: it
+// changes when Package.yaml does, the resources a package renders have theirs (resource.APIVersion).
+const APIVersion = "karga.io/v1alpha1"
 
 // supportedRuntimes are the runtimes karga can run packages on.
 var supportedRuntimes = map[string]bool{"docker": true}
