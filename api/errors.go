@@ -103,8 +103,9 @@ var kinds = []struct {
 	{ErrPermission, "permission", http.StatusForbidden},
 }
 
-// kindOf returns the error code and HTTP status of err ("internal", 500 if it has no known kind).
-func kindOf(err error) (string, int) {
+// KindCode returns the wire code and HTTP status of err's kind ("internal", 500 when it has no
+// known kind): what a server sends for err.
+func KindCode(err error) (string, int) {
 	for _, k := range kinds {
 		if errors.Is(err, k.err) {
 			return k.code, k.status

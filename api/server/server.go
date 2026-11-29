@@ -1,4 +1,6 @@
-package api
+// Package server serves an api.Backend over HTTP, for api.Client: karga-server uses it, and so can
+// a test of a client (api/apitest). A client needs only package api.
+package server
 
 import (
 	"cmp"
@@ -13,11 +15,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/hasankaradmir/karga-sdk/api"
+	"github.com/hasankaradmir/karga-sdk/internal/wire"
 )
 
 // Server serves a Backend over HTTP.
 type Server struct {
-	b       Backend
+	b       api.Backend
 	version string
 	opts    Options
 	mux     *http.ServeMux
@@ -40,8 +45,8 @@ type Options struct {
 	Redact func(string) string
 }
 
-// NewServer serves b; version is reported to clients.
-func NewServer(b Backend, version string, opts Options) *Server {
+// New serves b; version is reported to clients.
+func New(b api.Backend, version string, opts Options) *Server {
 	if opts.MaxRequest == 0 {
 		opts.MaxRequest = 64 << 20
 	}
@@ -56,21 +61,21 @@ func NewServer(b Backend, version string, opts Options) *Server {
 	}
 	s := &Server{b: b, version: version, opts: opts, mux: http.NewServeMux()}
 	s.mux.HandleFunc("POST /v1/server/version", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, ServerVersion{Version: s.version, API: Version})
+		writeJSON(w, api.ServerVersion{Version: s.version, API: api.Version})
 	})
-	s.mux.HandleFunc("POST /v1/release/install", deploy(s, func(ctx context.Context, req InstallRequest, pkg string, progress func(Event)) (*Result, error) {
+	s.mux.HandleFunc("POST /v1/release/install", deploy(s, func(ctx context.Context, req api.InstallRequest, pkg string, progress func(api.Event)) (*api.Result, error) {
 		req.Package = pkg
 		return b.Install(ctx, req, progress)
 	}))
-	s.mux.HandleFunc("POST /v1/release/upgrade", deploy(s, func(ctx context.Context, req UpgradeRequest, pkg string, progress func(Event)) (*Result, error) {
+	s.mux.HandleFunc("POST /v1/release/upgrade", deploy(s, func(ctx context.Context, req api.UpgradeRequest, pkg string, progress func(api.Event)) (*api.Result, error) {
 		req.Package = pkg
 		return b.Upgrade(ctx, req, progress)
 	}))
-	s.mux.HandleFunc("POST /v1/release/rollback", deploy(s, func(ctx context.Context, req RollbackRequest, _ string, progress func(Event)) (*Result, error) {
+	s.mux.HandleFunc("POST /v1/release/rollback", deploy(s, func(ctx context.Context, req api.RollbackRequest, _ string, progress func(api.Event)) (*api.Result, error) {
 		return b.Rollback(ctx, req, progress)
 	}))
 	s.mux.HandleFunc("POST /v1/release/uninstall", mutation(s, b.Uninstall))
-	s.mux.HandleFunc("POST /v1/release/list", handle(s, func(ctx context.Context, _ struct{}) ([]Release, error) { return b.List(ctx) }))
+	s.mux.HandleFunc("POST /v1/release/list", handle(s, func(ctx context.Context, _ struct{}) ([]api.Release, error) { return b.List(ctx) }))
 	s.mux.HandleFunc("POST /v1/release/history", handle(s, b.History))
 	s.mux.HandleFunc("POST /v1/release/values", handle(s, b.Values))
 	s.mux.HandleFunc("POST /v1/release/notes", handle(s, b.Notes))
@@ -82,13 +87,13 @@ func NewServer(b Backend, version string, opts Options) *Server {
 	s.mux.HandleFunc("POST /v1/release/reconcile", mutation(s, b.Reconcile))
 	s.mux.HandleFunc("POST /v1/release/pause", mutation(s, noResult(b.Pause)))
 	s.mux.HandleFunc("POST /v1/release/resume", mutation(s, noResult(b.Resume)))
-	s.mux.HandleFunc("POST /v1/gateway/routes", handle(s, func(ctx context.Context, _ struct{}) ([]Exposed, error) { return b.ListGatewayRoutes(ctx) }))
-	s.mux.HandleFunc("POST /v1/gateway/health", handle(s, func(ctx context.Context, _ struct{}) (State, error) { return b.GetGatewayHealth(ctx) }))
-	s.mux.HandleFunc("POST /v1/gateway/settings", handle(s, func(ctx context.Context, _ struct{}) (GatewaySettings, error) { return b.GetGatewaySettings(ctx) }))
+	s.mux.HandleFunc("POST /v1/gateway/routes", handle(s, func(ctx context.Context, _ struct{}) ([]api.Exposed, error) { return b.ListGatewayRoutes(ctx) }))
+	s.mux.HandleFunc("POST /v1/gateway/health", handle(s, func(ctx context.Context, _ struct{}) (api.State, error) { return b.GetGatewayHealth(ctx) }))
+	s.mux.HandleFunc("POST /v1/gateway/settings", handle(s, func(ctx context.Context, _ struct{}) (api.GatewaySettings, error) { return b.GetGatewaySettings(ctx) }))
 	s.mux.HandleFunc("POST /v1/gateway/diff", handle(s, b.DiffGateway))
 	s.mux.HandleFunc("POST /v1/gateway/apply", mutation(s, b.ApplyGateway))
 	s.mux.HandleFunc("POST /v1/gateway/get", handle(s, b.GetGateway))
-	s.mux.HandleFunc("POST /v1/gateway/history", handle(s, func(ctx context.Context, _ struct{}) ([]GatewayRevision, error) { return b.ListGatewayHistory(ctx) }))
+	s.mux.HandleFunc("POST /v1/gateway/history", handle(s, func(ctx context.Context, _ struct{}) ([]api.GatewayRevision, error) { return b.ListGatewayHistory(ctx) }))
 	s.mux.HandleFunc("POST /v1/release/logs", s.logs)
 	s.mux.HandleFunc("POST /v1/release/exec", s.exec)
 	s.mux.HandleFunc("POST /v1/volume/backup", s.volumeBackup)
@@ -100,7 +105,7 @@ func NewServer(b Backend, version string, opts Options) *Server {
 // ServeHTTP implements http.Handler. It refuses clients of another Major API version;
 // /v1/version answers every client.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if got := r.Header.Get(apiHeader); !Compatible(got) && r.URL.Path != "/v1/server/version" {
+	if got := r.Header.Get(wire.Header); !api.Compatible(got) && r.URL.Path != "/v1/server/version" {
 		s.writeError(w, apiMismatch(got))
 		return
 	}
@@ -108,13 +113,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if s.knows(r) {
 			// Every endpoint takes POST: another method is the client's mistake, not an old server.
 			w.Header().Set("Allow", http.MethodPost)
-			code, _ := kindOf(ErrInvalid)
+			code, _ := api.KindCode(api.ErrInvalid)
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusMethodNotAllowed)
-			_ = json.NewEncoder(w).Encode(errorResponse{Error: fmt.Sprintf("%s: use POST for %s", ErrInvalid, r.URL.Path), Code: code})
+			_ = json.NewEncoder(w).Encode(wire.ErrorResponse{Error: fmt.Sprintf("%s: use POST for %s", api.ErrInvalid, r.URL.Path), Code: code})
 			return
 		}
-		s.writeError(w, fmt.Errorf("%w: karga-server (API %s) does not know %s; upgrade karga-server", ErrIncompatible, Version, r.URL.Path))
+		s.writeError(w, fmt.Errorf("%w: karga-server (API %s) does not know %s; upgrade karga-server", api.ErrIncompatible, api.Version, r.URL.Path))
 		return
 	}
 	s.mux.ServeHTTP(w, r)
@@ -133,13 +138,13 @@ func (s *Server) knows(r *http.Request) bool {
 
 func apiMismatch(client string) error {
 	upgrade := "karga"
-	if n, _ := strconv.Atoi(strings.SplitN(client, ".", 2)[0]); n > Major {
+	if n, _ := strconv.Atoi(strings.SplitN(client, ".", 2)[0]); n > api.Major {
 		upgrade = "karga-server"
 	}
 	if client == "" {
 		client = "none"
 	}
-	return fmt.Errorf("%w: karga speaks API %s, karga-server API %s: upgrade %s", ErrIncompatible, client, Version, upgrade)
+	return fmt.Errorf("%w: karga speaks API %s, karga-server API %s: upgrade %s", api.ErrIncompatible, client, api.Version, upgrade)
 }
 
 type clientKey struct{}
@@ -205,13 +210,13 @@ func (s *Server) decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	}
 	if strings.HasPrefix(err.Error(), "json: unknown field ") {
 		s.writeError(w, fmt.Errorf("%w: karga-server (API %s) does not know request field %s; upgrade karga-server",
-			ErrIncompatible, Version, strings.TrimPrefix(err.Error(), "json: unknown field ")))
+			api.ErrIncompatible, api.Version, strings.TrimPrefix(err.Error(), "json: unknown field ")))
 		return false
 	}
 	if errors.Is(err, io.ErrUnexpectedEOF) {
 		err = fmt.Errorf("request larger than %d bytes or cut short", s.opts.MaxRequest)
 	}
-	s.writeError(w, fmt.Errorf("%w: %w", ErrInvalid, err))
+	s.writeError(w, fmt.Errorf("%w: %w", api.ErrInvalid, err))
 	return false
 }
 
@@ -224,13 +229,13 @@ func writeJSON(w http.ResponseWriter, v any) {
 func (s *Server) message(err error) string { return s.opts.Redact(err.Error()) }
 
 // codeOf is the error code, reason and HTTP status the client gets for err.
-func (s *Server) codeOf(err error) (string, Reason, int) {
-	code, status := kindOf(err)
-	reason := ReasonOf(err)
+func (s *Server) codeOf(err error) (string, api.Reason, int) {
+	code, status := api.KindCode(err)
+	reason := api.ReasonOf(err)
 	if code == "internal" {
 		if kind := s.opts.Classify(err); kind != nil {
-			code, status = kindOf(kind)
-			reason = cmp.Or(reason, ReasonOf(kind))
+			code, status = api.KindCode(kind)
+			reason = cmp.Or(reason, api.ReasonOf(kind))
 		}
 	}
 	return code, reason, status
@@ -240,13 +245,16 @@ func (s *Server) writeError(w http.ResponseWriter, err error) {
 	code, reason, status := s.codeOf(err)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(errorResponse{Error: s.message(err), Code: code, Reason: reason})
+	_ = json.NewEncoder(w).Encode(wire.ErrorResponse{Error: s.message(err), Code: code, Reason: string(reason)})
 }
 
+// deployLine is a line of a deploy response.
+type deployLine = wire.DeployLine[api.Event, api.Result, api.VolumeResult]
+
 // deploy serves an install, upgrade or rollback, streaming progress events as JSON lines.
-func deploy[Req any](s *Server, fn func(ctx context.Context, req Req, pkg string, progress func(Event)) (*Result, error)) http.HandlerFunc {
+func deploy[Req any](s *Server, fn func(ctx context.Context, req Req, pkg string, progress func(api.Event)) (*api.Result, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var req deployRequest[Req]
+		var req wire.DeployRequest[Req]
 		if !s.decode(w, r, &req) {
 			return
 		}
@@ -268,7 +276,7 @@ func deploy[Req any](s *Server, fn func(ctx context.Context, req Req, pkg string
 				return
 			}
 		}
-		s.progressed(w, r, func(ctx context.Context, progress func(Event)) (deployLine, error) {
+		s.progressed(w, r, func(ctx context.Context, progress func(api.Event)) (deployLine, error) {
 			res, err := fn(ctx, req.Request, pkgPath, progress)
 			return deployLine{Result: res}, err
 		})
@@ -277,7 +285,7 @@ func deploy[Req any](s *Server, fn func(ctx context.Context, req Req, pkg string
 
 // progressed streams an operation's progress events as JSON lines, then its outcome. The operation
 // goes on if the client goes away; only its progress reports are lost.
-func (s *Server) progressed(w http.ResponseWriter, r *http.Request, run func(ctx context.Context, progress func(Event)) (deployLine, error)) {
+func (s *Server) progressed(w http.ResponseWriter, r *http.Request, run func(ctx context.Context, progress func(api.Event)) (deployLine, error)) {
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	// The client knows the operation was received once the headers arrive.
 	w.WriteHeader(http.StatusOK)
@@ -297,7 +305,7 @@ func (s *Server) progressed(w http.ResponseWriter, r *http.Request, run func(ctx
 			}
 		}
 	}()
-	progress := func(e Event) {
+	progress := func(e api.Event) {
 		select {
 		case lines <- deployLine{Event: &e}:
 		default: // the client is behind; it still gets the result
@@ -307,7 +315,9 @@ func (s *Server) progressed(w http.ResponseWriter, r *http.Request, run func(ctx
 	line.Done = true
 	if err != nil {
 		line.Error = s.message(err)
-		line.Code, line.Reason, _ = s.codeOf(err)
+		var reason api.Reason
+		line.Code, reason, _ = s.codeOf(err)
+		line.Reason = string(reason)
 	}
 	lines <- line
 	close(lines)
@@ -316,3 +326,16 @@ func (s *Server) progressed(w http.ResponseWriter, r *http.Request, run func(ctx
 
 // writeTimeout bounds one write to a client that stopped reading.
 const writeTimeout = 10 * time.Second
+
+// validator is a request the server checks before passing it on.
+type validator interface{ Validate() error }
+
+// validate checks req if it is a validator; the error is api.ErrInvalid.
+func validate(req any) error {
+	if v, ok := req.(validator); ok {
+		if err := v.Validate(); err != nil {
+			return fmt.Errorf("%w: %w", api.ErrInvalid, err)
+		}
+	}
+	return nil
+}

@@ -14,6 +14,7 @@ import (
 	"os"
 
 	"github.com/hasankaradmir/karga-sdk/internal/archive"
+	"github.com/hasankaradmir/karga-sdk/internal/wire"
 	"github.com/hasankaradmir/karga-sdk/resource"
 )
 
@@ -41,7 +42,7 @@ func (c *Client) post(ctx context.Context, path string, body io.Reader, header h
 	for k, v := range header {
 		req.Header[k] = v
 	}
-	req.Header.Set(apiHeader, Version)
+	req.Header.Set(wire.Header, Version)
 	resp, err := c.hc.Do(req)
 	if err != nil {
 		var op *net.OpError
@@ -55,11 +56,11 @@ func (c *Client) post(ctx context.Context, path string, body io.Reader, header h
 	}
 	if resp.StatusCode >= 400 {
 		defer func() { _ = resp.Body.Close() }()
-		var e errorResponse
+		var e wire.ErrorResponse
 		if err := json.NewDecoder(resp.Body).Decode(&e); err != nil || e.Error == "" {
 			return nil, fmt.Errorf("karga-server: %s", resp.Status)
 		}
-		return nil, remote(e.Error, e.Code, e.Reason)
+		return nil, remote(e.Error, e.Code, Reason(e.Reason))
 	}
 	return resp, nil
 }
@@ -154,7 +155,7 @@ func (c *Client) follow(resp *http.Response, progress func(Event)) (deployLine, 
 		}
 		if l.Done {
 			if l.Error != "" {
-				return l, remote(l.Error, l.Code, l.Reason)
+				return l, remote(l.Error, l.Code, Reason(l.Reason))
 			}
 			return l, nil
 		}
@@ -189,7 +190,7 @@ func (c *Client) Install(ctx context.Context, req InstallRequest, progress func(
 	if err != nil {
 		return nil, err
 	}
-	return c.deploy(ctx, "/v1/release/install", deployRequest[InstallRequest]{Request: req, Package: pkg}, progress)
+	return c.deploy(ctx, "/v1/release/install", wire.DeployRequest[InstallRequest]{Request: req, Package: pkg}, progress)
 }
 
 // Upgrade implements Backend.
@@ -198,12 +199,12 @@ func (c *Client) Upgrade(ctx context.Context, req UpgradeRequest, progress func(
 	if err != nil {
 		return nil, err
 	}
-	return c.deploy(ctx, "/v1/release/upgrade", deployRequest[UpgradeRequest]{Request: req, Package: pkg}, progress)
+	return c.deploy(ctx, "/v1/release/upgrade", wire.DeployRequest[UpgradeRequest]{Request: req, Package: pkg}, progress)
 }
 
 // Rollback implements Backend.
 func (c *Client) Rollback(ctx context.Context, req RollbackRequest, progress func(Event)) (*Result, error) {
-	return c.deploy(ctx, "/v1/release/rollback", deployRequest[RollbackRequest]{Request: req}, progress)
+	return c.deploy(ctx, "/v1/release/rollback", wire.DeployRequest[RollbackRequest]{Request: req}, progress)
 }
 
 // Uninstall implements Backend.

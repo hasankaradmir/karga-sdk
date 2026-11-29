@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hasankaradmir/karga-sdk/internal/wire"
 	"github.com/hasankaradmir/karga-sdk/resource"
 )
 
@@ -83,48 +84,8 @@ type Remote interface {
 // DefaultSocket is where karga-server listens unless --socket or KARGA_SOCKET say otherwise.
 const DefaultSocket = "/run/karga/karga.sock"
 
-// Request and response bodies of the endpoints that need more than the releases types.
-type (
-	// deployRequest is the body of an install, upgrade or rollback; Package is the package as a .tgz.
-	deployRequest[Req any] struct {
-		Request Req    `json:"request"`
-		Package []byte `json:"package,omitempty"`
-	}
-	// deployLine is one line of a deploy response: progress events, then the outcome.
-	deployLine struct {
-		Event  *Event        `json:"event,omitempty"`
-		Result *Result       `json:"result,omitempty"`
-		Volume *VolumeResult `json:"volume,omitempty"`
-		Error  string        `json:"error,omitempty"`
-		Code   string        `json:"code,omitempty"`
-		Reason Reason        `json:"reason,omitempty"`
-		Done   bool          `json:"done,omitempty"`
-	}
-	execRequest struct {
-		Release  string   `json:"release"`
-		Workload string   `json:"workload"`
-		Cmd      []string `json:"cmd"`
-		TTY      bool     `json:"tty,omitempty"`
-		Stdin    bool     `json:"stdin,omitempty"`
-		Width    uint     `json:"width,omitempty"`
-		Height   uint     `json:"height,omitempty"`
-	}
-	errorResponse struct {
-		Error  string `json:"error"`
-		Code   string `json:"code,omitempty"`
-		Reason Reason `json:"reason,omitempty"`
-	}
-)
-
-// trailerError and trailerCode carry an error that happened after a streamed response started:
-// its message and its kind.
-const (
-	trailerError  = "X-Karga-Error"
-	trailerCode   = "X-Karga-Error-Code"
-	trailerReason = "X-Karga-Error-Reason"
-	// trailerResult carries the JSON result of a streamed operation (a volume backup's).
-	trailerResult = "X-Karga-Result"
-)
+// deployLine is the client's view of a deploy response's lines.
+type deployLine = wire.DeployLine[Event, Result, VolumeResult]
 
 // The API version is Major.Minor. A karga CLI and a karga-server work together when their Major is
 // the same, whatever their release versions. A minor version only adds: new endpoints, and new
@@ -137,8 +98,6 @@ const (
 
 // Version is the API version this package speaks: Major.Minor.
 const Version = "6.0"
-
-const apiHeader = "Karga-Api"
 
 // ServerVersion is what karga-server reports about itself.
 type ServerVersion struct {

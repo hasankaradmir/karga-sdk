@@ -338,16 +338,3 @@ func dnsLabel(field, s string) error {
 	}
 	return nil
 }
-
-// validator is a request the server checks before passing it on.
-type validator interface{ Validate() error }
-
-// validate checks req if it is a validator; the error is ErrInvalid.
-func validate(req any) error {
-	if v, ok := req.(validator); ok {
-		if err := v.Validate(); err != nil {
-			return fmt.Errorf("%w: %w", ErrInvalid, err)
-		}
-	}
-	return nil
-}
