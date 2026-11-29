@@ -17,7 +17,9 @@ go get github.com/hasankaradmir/karga-sdk
 
 | Package | What it holds |
 |---|---|
-| `api` | Request, result and view types (`Release`, `Revision`, `Operation`, `Plan`, `Event`, …), error kinds, the API version, the `Backend` interface (the sum of `Deployer`, `Reader`, `Streamer`, `Reconciler` and `GatewayAdmin`), the unix socket `Client` and the HTTP handler (`NewServer`); `api/apitest` serves a `Backend` for tests of clients |
+| `api` | Request, result and view types (`Release`, `Revision`, `Operation`, `Plan`, `Event`, …), error kinds, the API version, the `Backend` interface (the sum of `Deployer`, `Reader`, `Streamer`, `Reconciler` and `GatewayAdmin`), and the unix socket `Client` |
+| `api/server` | The HTTP handler that serves a `Backend` (`server.New`), for karga-server; a client does not import it |
+| `api/apitest` | Serves a `Backend` on a socket for tests of clients |
 | `packages` | The package engine: `Load`, `Lint`, `Render`, `Digest`; package metadata (`Package.yaml`); masking of secret values (`Manifest.Redact`, `RedactedDocuments`) |
 | `resource` | The resource kinds a package renders (Workload, Service, Volume, Network, Config, Secret), their decoding and validation, `DefaultCaps` |
 | `examples` | Reference packages (Redis, Postgres), used by the tests |

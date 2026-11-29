@@ -1,4 +1,4 @@
-package api
+package server
 
 import (
 	"bufio"
@@ -9,15 +9,18 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+
+	"github.com/hasankaradmir/karga-sdk/api"
+	"github.com/hasankaradmir/karga-sdk/internal/wire"
 )
 
 // exec upgrades the connection and carries the command's streams as frames.
 func (s *Server) exec(w http.ResponseWriter, r *http.Request) {
-	var req execRequest
+	var req wire.ExecRequest
 	if !s.decode(w, r, &req) {
 		return
 	}
-	if err := validate(ExecRequest{Release: req.Release, Workload: req.Workload, ExecOptions: ExecOptions{Cmd: req.Cmd}}); err != nil {
+	if err := validate(api.ExecRequest{Release: req.Release, Workload: req.Workload, ExecOptions: api.ExecOptions{Cmd: req.Cmd}}); err != nil {
 		s.writeError(w, err)
 		return
 	}
@@ -26,15 +29,15 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = conn.Close() }()
-	out := &frameWriter{w: conn}
+	out := &wire.FrameWriter{W: conn}
 	// The request's context, with what the server put in it (who asked); the hijacked connection's
 	// end cancels it through the input loop below.
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 
 	var stdin *io.PipeWriter
-	opts := ExecOptions{Cmd: req.Cmd, TTY: req.TTY, Width: req.Width, Height: req.Height,
-		Stdout: out.stream(frameStdout), Stderr: out.stream(frameStderr)}
+	opts := api.ExecOptions{Cmd: req.Cmd, TTY: req.TTY, Width: req.Width, Height: req.Height,
+		Stdout: out.Stream(wire.FrameStdout), Stderr: out.Stream(wire.FrameStderr)}
 	if req.Stdin {
 		pr, pw := io.Pipe()
 		opts.Stdin, stdin = pr, pw
@@ -47,14 +50,14 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		execInput(buf, stdin, resize, req.TTY)
 	}()
-	code, err := s.b.Exec(ctx, ExecRequest{Release: req.Release, Workload: req.Workload, ExecOptions: opts})
+	code, err := s.b.Exec(ctx, api.ExecRequest{Release: req.Release, Workload: req.Workload, ExecOptions: opts})
 	if err != nil {
 		code, reason, _ := s.codeOf(err)
-		payload, _ := json.Marshal(errorResponse{Error: s.message(err), Code: code, Reason: reason})
-		_ = out.frame(frameError, payload)
+		payload, _ := json.Marshal(wire.ErrorResponse{Error: s.message(err), Code: code, Reason: string(reason)})
+		_ = out.Frame(wire.FrameError, payload)
 		return
 	}
-	_ = out.frame(frameExit, []byte(strconv.Itoa(code)))
+	_ = out.Frame(wire.FrameExit, []byte(strconv.Itoa(code)))
 }
 
 // upgradeExec takes over the connection of an exec request and switches it to exec frames; it
@@ -84,7 +87,7 @@ func (s *Server) upgradeExec(w http.ResponseWriter) (net.Conn, *bufio.ReadWriter
 // resizes (tty). It returns when the connection ends, which ends stdin with the error.
 func execInput(buf *bufio.ReadWriter, stdin *io.PipeWriter, resize chan<- [2]uint, tty bool) {
 	for {
-		typ, p, err := readFrame(buf)
+		typ, p, err := wire.ReadFrame(buf)
 		if err != nil {
 			if stdin != nil {
 				_ = stdin.CloseWithError(err)
@@ -92,18 +95,18 @@ func execInput(buf *bufio.ReadWriter, stdin *io.PipeWriter, resize chan<- [2]uin
 			return
 		}
 		switch typ {
-		case frameStdin:
+		case wire.FrameStdin:
 			if stdin != nil {
 				if _, err := stdin.Write(p); err != nil {
 					return
 				}
 			}
-		case frameStdinEOF:
+		case wire.FrameStdinEOF:
 			if stdin != nil {
 				_ = stdin.Close()
 			}
-		case frameResize:
-			if size, err := parseResize(p); err == nil && tty {
+		case wire.FrameResize:
+			if size, err := wire.ParseResize(p); err == nil && tty {
 				select {
 				case resize <- size:
 				default:

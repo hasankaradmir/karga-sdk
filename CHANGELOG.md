@@ -67,6 +67,10 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   tests of API clients.
 
 ### Changed
+- **API 6.0 (breaking, Go only):** the HTTP handler moved to `api/server`: `api.NewServer`,
+  `api.Options` and `api.ClientContext` are `server.New`, `server.Options` and
+  `server.ClientContext`. A client importing `api` no longer builds the server. `api.KindCode` gives
+  a server the wire code and status of an error's kind.
 - **API 6.0 (breaking):** paths are `/v1/<noun>/<verb>`, named as the CLI's commands, and
   `Backend`'s methods follow them:
 
