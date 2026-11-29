@@ -14,6 +14,9 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   `GatewayListenerRequest`, `Listener.Validate`). A client of API 4 gets `incompatible`.
 
 ### Added
+- `docs/wire.md`: the protocol (endpoints, answers, errors) for a client in another language; a test
+  keeps its endpoint list the server's. Examples for `packages.Render`, `resource.Decode`,
+  `api.Client` and `api.ReasonOf`. The `revive` linter keeps every exported name documented.
 - `Reader.WatchEvents` (`/v1/release/events/watch`, JSON lines): the newest operations, then each one
   that begins and, once more, each one that ends. `api.PollEvents` implements it on `Events`.
 - Client options: `api.NewClient(socket, opts...)` with `WithHTTPClient`, `WithTimeout` (bounds the

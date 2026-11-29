@@ -197,12 +197,14 @@ type ResourceStatus struct {
 	OOMKilled bool `json:"oomKilled,omitempty"`
 }
 
-// DesiredState, ActualState and Health are what a ResourceStatus says.
-type (
-	DesiredState string
-	ActualState  string
-	Health       string
-)
+// DesiredState is what the state records of a resource (ResourceStatus.Desired).
+type DesiredState string
+
+// ActualState is what the runtime has of a resource (ResourceStatus.Actual).
+type ActualState string
+
+// Health is a workload's health check result (ResourceStatus.Health).
+type Health string
 
 // What ResourceStatus says. Desired is what the state records; Actual what the runtime has (a
 // container's state for workloads and proxies); Health a workload's health check.
