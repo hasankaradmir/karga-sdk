@@ -59,7 +59,7 @@ func (c *Client) post(ctx context.Context, path string, body io.Reader, header h
 		if err := json.NewDecoder(resp.Body).Decode(&e); err != nil || e.Error == "" {
 			return nil, fmt.Errorf("karga-server: %s", resp.Status)
 		}
-		return nil, remote(e.Error, e.Code)
+		return nil, remote(e.Error, e.Code, e.Reason)
 	}
 	return resp, nil
 }
@@ -154,7 +154,7 @@ func (c *Client) follow(resp *http.Response, progress func(Event)) (deployLine, 
 		}
 		if l.Done {
 			if l.Error != "" {
-				return l, remote(l.Error, l.Code)
+				return l, remote(l.Error, l.Code, l.Reason)
 			}
 			return l, nil
 		}

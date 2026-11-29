@@ -97,6 +97,7 @@ type (
 		Volume *VolumeResult `json:"volume,omitempty"`
 		Error  string        `json:"error,omitempty"`
 		Code   string        `json:"code,omitempty"`
+		Reason Reason        `json:"reason,omitempty"`
 		Done   bool          `json:"done,omitempty"`
 	}
 	execRequest struct {
@@ -113,16 +114,18 @@ type (
 		Users    map[string][]string `json:"users"`
 	}
 	errorResponse struct {
-		Error string `json:"error"`
-		Code  string `json:"code,omitempty"`
+		Error  string `json:"error"`
+		Code   string `json:"code,omitempty"`
+		Reason Reason `json:"reason,omitempty"`
 	}
 )
 
 // trailerError and trailerCode carry an error that happened after a streamed response started:
 // its message and its kind.
 const (
-	trailerError = "X-Karga-Error"
-	trailerCode  = "X-Karga-Error-Code"
+	trailerError  = "X-Karga-Error"
+	trailerCode   = "X-Karga-Error-Code"
+	trailerReason = "X-Karga-Error-Reason"
 	// trailerResult carries the JSON result of a streamed operation (a volume backup's).
 	trailerResult = "X-Karga-Result"
 )
@@ -132,12 +135,12 @@ const (
 // request fields whose zero value keeps the old behaviour. A newer client still works with an older
 // server of the same Major; what the server lacks fails with a message to upgrade it.
 const (
-	Major = 5
+	Major = 6
 	Minor = 0
 )
 
 // Version is the API version this package speaks: Major.Minor.
-const Version = "5.0"
+const Version = "6.0"
 
 const apiHeader = "Karga-Api"
 

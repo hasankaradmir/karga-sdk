@@ -21,7 +21,7 @@ func (s *Server) streamed(w http.ResponseWriter, contentType string, fn func(io.
 		if !started {
 			started = true
 			w.Header().Set("Content-Type", contentType)
-			w.Header().Set("Trailer", trailerError+", "+trailerCode+", "+trailerResult)
+			w.Header().Set("Trailer", trailerError+", "+trailerCode+", "+trailerReason+", "+trailerResult)
 			w.WriteHeader(http.StatusOK)
 		}
 	}
@@ -46,9 +46,10 @@ func (s *Server) streamed(w http.ResponseWriter, contentType string, fn func(io.
 		}
 	}
 	if err != nil {
-		code, _ := s.codeOf(err)
+		code, reason, _ := s.codeOf(err)
 		w.Header().Set(trailerError, s.message(err))
 		w.Header().Set(trailerCode, code)
+		w.Header().Set(trailerReason, string(reason))
 	}
 }
 

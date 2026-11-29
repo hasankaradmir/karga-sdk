@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -31,8 +32,9 @@ type Options struct {
 	TempDir string
 	// MaxRestore bounds an uploaded volume backup (default 16 GiB).
 	MaxRestore int64
-	// Classify returns the kind (ErrNotFound, ErrConflict, ErrInvalid) of an error the Backend
-	// returned that does not wrap one already, or nil: the client then sees an internal error.
+	// Classify returns the kind (ErrNotFound, ErrConflict, ErrInvalid, ...) of an error the Backend
+	// returned that does not wrap one already, with its reason (WithReason), or nil: the client
+	// then sees an internal error.
 	Classify func(error) error
 	// Redact, if set, masks secret values in every error message the server sends.
 	Redact func(string) string
@@ -224,22 +226,24 @@ func writeJSON(w http.ResponseWriter, v any) {
 // message is what the client is told of err, secret values masked.
 func (s *Server) message(err error) string { return s.opts.Redact(err.Error()) }
 
-// codeOf is the error code and HTTP status the client gets for err.
-func (s *Server) codeOf(err error) (string, int) {
+// codeOf is the error code, reason and HTTP status the client gets for err.
+func (s *Server) codeOf(err error) (string, Reason, int) {
 	code, status := kindOf(err)
+	reason := ReasonOf(err)
 	if code == "internal" {
 		if kind := s.opts.Classify(err); kind != nil {
 			code, status = kindOf(kind)
+			reason = cmp.Or(reason, ReasonOf(kind))
 		}
 	}
-	return code, status
+	return code, reason, status
 }
 
 func (s *Server) writeError(w http.ResponseWriter, err error) {
-	code, status := s.codeOf(err)
+	code, reason, status := s.codeOf(err)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(errorResponse{Error: s.message(err), Code: code})
+	_ = json.NewEncoder(w).Encode(errorResponse{Error: s.message(err), Code: code, Reason: reason})
 }
 
 // deploy serves an install, upgrade or rollback, streaming progress events as JSON lines.
@@ -306,7 +310,7 @@ func (s *Server) progressed(w http.ResponseWriter, r *http.Request, run func(ctx
 	line.Done = true
 	if err != nil {
 		line.Error = s.message(err)
-		line.Code, _ = s.codeOf(err)
+		line.Code, line.Reason, _ = s.codeOf(err)
 	}
 	lines <- line
 	close(lines)

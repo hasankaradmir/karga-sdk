@@ -49,8 +49,8 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request) {
 	}()
 	code, err := s.b.Exec(ctx, ExecRequest{Release: req.Release, Workload: req.Workload, ExecOptions: opts})
 	if err != nil {
-		code, _ := s.codeOf(err)
-		payload, _ := json.Marshal(errorResponse{Error: s.message(err), Code: code})
+		code, reason, _ := s.codeOf(err)
+		payload, _ := json.Marshal(errorResponse{Error: s.message(err), Code: code, Reason: reason})
 		_ = out.frame(frameError, payload)
 		return
 	}

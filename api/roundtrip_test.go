@@ -270,10 +270,13 @@ func TestEveryEndpointRoundTrips(t *testing.T) {
 			if !reflect.DeepEqual(b.got, tc.want) {
 				t.Fatalf("backend got %#v, want %#v", b.got, tc.want)
 			}
-			// The backend's error reaches the caller with its kind.
-			b.err = fmt.Errorf("shop: %w", ErrConflict)
-			if _, err := tc.call(); !errors.Is(err, ErrConflict) {
-				t.Fatalf("error kind lost: %v", err)
+			// The backend's error reaches the caller with its kind and reason, unary, streamed
+			// (NDJSON, trailers) or framed (exec) alike.
+			b.err = WithReason(fmt.Errorf("shop: %w", ErrConflict), ReasonLocked)
+			_, err := tc.call()
+			var e *Error
+			if !errors.Is(err, ErrConflict) || ReasonOf(err) != ReasonLocked || !errors.As(err, &e) || e.Code != "conflict" {
+				t.Fatalf("error kind or reason lost: %#v", err)
 			}
 		})
 	}

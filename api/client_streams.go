@@ -31,7 +31,7 @@ func (c *Client) download(ctx context.Context, path string, in any, w io.Writer)
 		return nil, transportErr(ctx, err)
 	}
 	if msg := resp.Trailer.Get(trailerError); msg != "" {
-		return resp.Trailer, remote(msg, resp.Trailer.Get(trailerCode))
+		return resp.Trailer, remote(msg, resp.Trailer.Get(trailerCode), Reason(resp.Trailer.Get(trailerReason)))
 	}
 	return resp.Trailer, nil
 }
