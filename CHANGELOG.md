@@ -67,6 +67,17 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   tests of API clients.
 
 ### Changed
+- **API 6.0 (breaking):** paths are `/v1/<noun>/<verb>`, named as the CLI's commands, and
+  `Backend`'s methods follow them:
+
+  | API 5 | API 6 |
+  |---|---|
+  | `/v1/version` | `/v1/server/version` |
+  | `/v1/install` ... `/v1/resume`, `/v1/logs`, `/v1/exec` | `/v1/release/install` ... `/v1/release/exec` |
+  | `/v1/gateway/export`, `ExportGateway`, `GatewayExportRequest` | `/v1/gateway/get`, `GetGateway`, `GatewayGetRequest` |
+  | `GatewayRoutes`, `GatewayHealth`, `GatewayHistory` | `ListGatewayRoutes`, `GetGatewayHealth`, `ListGatewayHistory` |
+  | `GatewaySettings() (Settings, map[string][]string, error)` | `GetGatewaySettings() (GatewaySettings, error)` |
+
 - **API 6.0 (breaking, Go only):** the views' statuses have types: `ReleaseStatus`, `RevisionStatus`,
   `OperationStatus`, `OperationType` (new constants `OpInstall` ... `OpVolumeRestore`), `StepStatus`
   (`StepDone`, `StepFailed`, `StepKept`), `Action`, `DesiredState`, `ActualState`, `Health` and

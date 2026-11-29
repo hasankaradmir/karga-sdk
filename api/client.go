@@ -95,7 +95,7 @@ func do(ctx context.Context, c *Client, path string, in any) error {
 
 // Version returns the server's version.
 func (c *Client) Version(ctx context.Context) (ServerVersion, error) {
-	return call[ServerVersion](ctx, c, "/v1/version", struct{}{})
+	return call[ServerVersion](ctx, c, "/v1/server/version", struct{}{})
 }
 
 // maxPackageArchive bounds a package archive the client sends: it travels base64-encoded in a
@@ -189,7 +189,7 @@ func (c *Client) Install(ctx context.Context, req InstallRequest, progress func(
 	if err != nil {
 		return nil, err
 	}
-	return c.deploy(ctx, "/v1/install", deployRequest[InstallRequest]{Request: req, Package: pkg}, progress)
+	return c.deploy(ctx, "/v1/release/install", deployRequest[InstallRequest]{Request: req, Package: pkg}, progress)
 }
 
 // Upgrade implements Backend.
@@ -198,33 +198,33 @@ func (c *Client) Upgrade(ctx context.Context, req UpgradeRequest, progress func(
 	if err != nil {
 		return nil, err
 	}
-	return c.deploy(ctx, "/v1/upgrade", deployRequest[UpgradeRequest]{Request: req, Package: pkg}, progress)
+	return c.deploy(ctx, "/v1/release/upgrade", deployRequest[UpgradeRequest]{Request: req, Package: pkg}, progress)
 }
 
 // Rollback implements Backend.
 func (c *Client) Rollback(ctx context.Context, req RollbackRequest, progress func(Event)) (*Result, error) {
-	return c.deploy(ctx, "/v1/rollback", deployRequest[RollbackRequest]{Request: req}, progress)
+	return c.deploy(ctx, "/v1/release/rollback", deployRequest[RollbackRequest]{Request: req}, progress)
 }
 
 // Uninstall implements Backend.
 func (c *Client) Uninstall(ctx context.Context, req UninstallRequest) (*Result, error) {
-	return call[*Result](ctx, c, "/v1/uninstall", req)
+	return call[*Result](ctx, c, "/v1/release/uninstall", req)
 }
 
 // List implements Backend.
 func (c *Client) List(ctx context.Context) ([]Release, error) {
-	return call[[]Release](ctx, c, "/v1/list", struct{}{})
+	return call[[]Release](ctx, c, "/v1/release/list", struct{}{})
 }
 
 // History implements Backend.
 func (c *Client) History(ctx context.Context, req ReleaseRequest) ([]Revision, error) {
-	return call[[]Revision](ctx, c, "/v1/history", req)
+	return call[[]Revision](ctx, c, "/v1/release/history", req)
 }
 
 // Values implements Backend. Numbers keep their kind: an integer comes back an int64, not a
 // float64 that YAML would print as 1e+06.
 func (c *Client) Values(ctx context.Context, req ValuesRequest) (map[string]any, error) {
-	raw, err := call[json.RawMessage](ctx, c, "/v1/values", req)
+	raw, err := call[json.RawMessage](ctx, c, "/v1/release/values", req)
 	if err != nil {
 		return nil, err
 	}
@@ -261,12 +261,12 @@ func numbers(v any) any {
 
 // Notes implements Backend.
 func (c *Client) Notes(ctx context.Context, req RevisionRequest) (string, error) {
-	return call[string](ctx, c, "/v1/notes", req)
+	return call[string](ctx, c, "/v1/release/notes", req)
 }
 
 // Manifest implements Backend.
 func (c *Client) Manifest(ctx context.Context, req RevisionRequest) ([]resource.Resource, error) {
-	docs, err := call[[]json.RawMessage](ctx, c, "/v1/manifest", req)
+	docs, err := call[[]json.RawMessage](ctx, c, "/v1/release/manifest", req)
 	if err != nil {
 		return nil, err
 	}
@@ -283,35 +283,35 @@ func (c *Client) Manifest(ctx context.Context, req RevisionRequest) ([]resource.
 
 // Status implements Backend.
 func (c *Client) Status(ctx context.Context, req ReleaseRequest) (*StatusReport, error) {
-	return call[*StatusReport](ctx, c, "/v1/status", req)
+	return call[*StatusReport](ctx, c, "/v1/release/status", req)
 }
 
 // Diff implements Backend.
 func (c *Client) Diff(ctx context.Context, req DiffRequest) (*RevisionDiff, error) {
-	return call[*RevisionDiff](ctx, c, "/v1/diff", req)
+	return call[*RevisionDiff](ctx, c, "/v1/release/diff", req)
 }
 
 // Resources implements Backend.
 func (c *Client) Resources(ctx context.Context, req ReleaseRequest) ([]AppliedResource, error) {
-	return call[[]AppliedResource](ctx, c, "/v1/resources", req)
+	return call[[]AppliedResource](ctx, c, "/v1/release/resources", req)
 }
 
 // Events implements Backend.
 func (c *Client) Events(ctx context.Context, req EventsRequest) ([]Operation, error) {
-	return call[[]Operation](ctx, c, "/v1/events", req)
+	return call[[]Operation](ctx, c, "/v1/release/events", req)
 }
 
 // Reconcile implements Backend.
 func (c *Client) Reconcile(ctx context.Context, req ReconcileRequest) (*ReconcileResult, error) {
-	return call[*ReconcileResult](ctx, c, "/v1/reconcile", req)
+	return call[*ReconcileResult](ctx, c, "/v1/release/reconcile", req)
 }
 
 // Pause implements Backend.
 func (c *Client) Pause(ctx context.Context, req ReleaseRequest) error {
-	return do(ctx, c, "/v1/pause", req)
+	return do(ctx, c, "/v1/release/pause", req)
 }
 
 // Resume implements Backend.
 func (c *Client) Resume(ctx context.Context, req ReleaseRequest) error {
-	return do(ctx, c, "/v1/resume", req)
+	return do(ctx, c, "/v1/release/resume", req)
 }

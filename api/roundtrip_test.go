@@ -105,14 +105,14 @@ func (r *recorder) Reconcile(_ context.Context, req ReconcileRequest) (*Reconcil
 }
 func (r *recorder) Pause(_ context.Context, req ReleaseRequest) error  { return r.rec("Pause", req) }
 func (r *recorder) Resume(_ context.Context, req ReleaseRequest) error { return r.rec("Resume", req) }
-func (r *recorder) GatewayRoutes(context.Context) ([]Exposed, error) {
-	return []Exposed{{Release: "shop"}}, r.rec("GatewayRoutes", nil)
+func (r *recorder) ListGatewayRoutes(context.Context) ([]Exposed, error) {
+	return []Exposed{{Release: "shop"}}, r.rec("ListGatewayRoutes", nil)
 }
-func (r *recorder) GatewayHealth(context.Context) (State, error) {
-	return State{Container: "running"}, r.rec("GatewayHealth", nil)
+func (r *recorder) GetGatewayHealth(context.Context) (State, error) {
+	return State{Container: "running"}, r.rec("GetGatewayHealth", nil)
 }
-func (r *recorder) GatewaySettings(context.Context) (Settings, map[string][]string, error) {
-	return Settings{AccessLog: true}, map[string][]string{"web": {"shop"}}, r.rec("GatewaySettings", nil)
+func (r *recorder) GetGatewaySettings(context.Context) (GatewaySettings, error) {
+	return GatewaySettings{Settings: Settings{AccessLog: true}, Users: map[string][]string{"web": {"shop"}}}, r.rec("GetGatewaySettings", nil)
 }
 func (r *recorder) DiffGateway(_ context.Context, doc GatewayDocument) (GatewayPlan, error) {
 	return GatewayPlan{Changes: []GatewayChange{{Kind: "listener", Name: "web", Action: "change", Fields: []string{"timeout: - -> 30s"}}}},
@@ -123,12 +123,12 @@ func (r *recorder) ApplyGateway(_ context.Context, req GatewayApplyRequest) (Gat
 	return GatewayRevision{Revision: 2, Source: req.Source}, r.rec("ApplyGateway", req)
 }
 
-func (r *recorder) ExportGateway(_ context.Context, req GatewayExportRequest) (GatewayDocument, error) {
-	return GatewayDocument{Content: []byte("kind: Gateway\n")}, r.rec("ExportGateway", req)
+func (r *recorder) GetGateway(_ context.Context, req GatewayGetRequest) (GatewayDocument, error) {
+	return GatewayDocument{Content: []byte("kind: Gateway\n")}, r.rec("GetGateway", req)
 }
 
-func (r *recorder) GatewayHistory(context.Context) ([]GatewayRevision, error) {
-	return []GatewayRevision{{Revision: 1, Source: "apply"}}, r.rec("GatewayHistory", nil)
+func (r *recorder) ListGatewayHistory(context.Context) ([]GatewayRevision, error) {
+	return []GatewayRevision{{Revision: 1, Source: "apply"}}, r.rec("ListGatewayHistory", nil)
 }
 
 var _ Backend = (*recorder)(nil)
@@ -223,8 +223,8 @@ func TestEveryEndpointRoundTrips(t *testing.T) {
 		{"Reconcile", func() (any, error) { return c.Reconcile(ctx, ReconcileRequest{Name: "shop", Force: true}) }, ReconcileRequest{Name: "shop", Force: true}},
 		{"Pause", func() (any, error) { return nil, c.Pause(ctx, ReleaseRequest{Name: "shop"}) }, ReleaseRequest{Name: "shop"}},
 		{"Resume", func() (any, error) { return nil, c.Resume(ctx, ReleaseRequest{Name: "shop"}) }, ReleaseRequest{Name: "shop"}},
-		{"GatewayRoutes", func() (any, error) { return c.GatewayRoutes(ctx) }, nil},
-		{"GatewayHealth", func() (any, error) { return c.GatewayHealth(ctx) }, nil},
+		{"ListGatewayRoutes", func() (any, error) { return c.ListGatewayRoutes(ctx) }, nil},
+		{"GetGatewayHealth", func() (any, error) { return c.GetGatewayHealth(ctx) }, nil},
 		{"DiffGateway", func() (any, error) {
 			p, err := c.DiffGateway(ctx, GatewayDocument{Content: []byte("x")})
 			if err == nil && (len(p.Changes) != 1 || p.Changes[0].Fields[0] != "timeout: - -> 30s") {
@@ -239,16 +239,17 @@ func TestEveryEndpointRoundTrips(t *testing.T) {
 			}
 			return rev, err
 		}, GatewayApplyRequest{GatewayDocument: GatewayDocument{Content: []byte("x")}, Source: "rollback 1", Confirmed: true}},
-		{"ExportGateway", func() (any, error) {
-			d, err := c.ExportGateway(ctx, GatewayExportRequest{Revision: 1})
+		{"GetGateway", func() (any, error) {
+			d, err := c.GetGateway(ctx, GatewayGetRequest{Revision: 1})
 			if err == nil && string(d.Content) != "kind: Gateway\n" {
 				return nil, fmt.Errorf("document %q", d.Content)
 			}
 			return d, err
-		}, GatewayExportRequest{Revision: 1}},
-		{"GatewayHistory", func() (any, error) { return c.GatewayHistory(ctx) }, nil},
-		{"GatewaySettings", func() (any, error) {
-			s, users, err := c.GatewaySettings(ctx)
+		}, GatewayGetRequest{Revision: 1}},
+		{"ListGatewayHistory", func() (any, error) { return c.ListGatewayHistory(ctx) }, nil},
+		{"GetGatewaySettings", func() (any, error) {
+			gs, err := c.GetGatewaySettings(ctx)
+			s, users := gs.Settings, gs.Users
 			if err == nil && (!s.AccessLog || len(users["web"]) != 1) {
 				return nil, fmt.Errorf("settings %+v %v", s, users)
 			}
@@ -318,7 +319,7 @@ func TestInvalidRequestsNeverReachTheBackend(t *testing.T) {
 			_, err := c.Exec(ctx, ExecRequest{Release: "shop", Workload: "web"})
 			return err
 		},
-		"export revision": func() error { _, err := c.ExportGateway(ctx, GatewayExportRequest{Revision: -1}); return err },
+		"export revision": func() error { _, err := c.GetGateway(ctx, GatewayGetRequest{Revision: -1}); return err },
 		"strategy": func() error {
 			_, err := c.Upgrade(ctx, UpgradeRequest{Name: "shop", Package: demoPkg, Strategy: "blue-green"}, nil)
 			return err

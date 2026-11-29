@@ -314,6 +314,12 @@ type ListenerOptions struct {
 	RedirectHTTPS bool `json:"redirectHTTPS,omitempty"`
 }
 
+// GatewaySettings are the gateway's settings in force and, per listener, the services using it.
+type GatewaySettings struct {
+	Settings Settings            `json:"settings"`
+	Users    map[string][]string `json:"users"`
+}
+
 // Settings are the host administrator's gateway: where it listens and on which listeners. They
 // outlive the gateway container. Packages cannot change them.
 type Settings struct {

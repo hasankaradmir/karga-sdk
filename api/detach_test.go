@@ -82,7 +82,7 @@ func TestAPIVersionContract(t *testing.T) {
 		hc := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
 		}}}
-		req, _ := http.NewRequest(http.MethodPost, "http://karga/v1/list", strings.NewReader("{}"))
+		req, _ := http.NewRequest(http.MethodPost, "http://karga/v1/release/list", strings.NewReader("{}"))
 		if api != "" {
 			req.Header.Set(apiHeader, api)
 		}
@@ -129,7 +129,7 @@ func TestNewerClientFeatures(t *testing.T) {
 		}
 		return err
 	}
-	if err := post("/v1/list", `{"since":"yesterday"}`); !errors.Is(err, ErrIncompatible) || !strings.Contains(err.Error(), `"since"`) {
+	if err := post("/v1/release/list", `{"since":"yesterday"}`); !errors.Is(err, ErrIncompatible) || !strings.Contains(err.Error(), `"since"`) {
 		t.Fatalf("unknown field: %v", err)
 	}
 	if err := post("/v1/something-new", `{}`); !errors.Is(err, ErrIncompatible) {
