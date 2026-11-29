@@ -14,7 +14,7 @@ func (c *Client) GetGatewayHealth(ctx context.Context) (State, error) {
 	return read[State](ctx, c, "/v1/gateway/health", struct{}{})
 }
 
-// GatewaySettings implements Backend.
+// GetGatewaySettings implements Backend.
 func (c *Client) GetGatewaySettings(ctx context.Context) (GatewaySettings, error) {
 	return read[GatewaySettings](ctx, c, "/v1/gateway/settings", struct{}{})
 }
