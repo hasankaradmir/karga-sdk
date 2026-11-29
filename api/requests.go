@@ -151,13 +151,13 @@ func (r GatewayApplyRequest) Validate() error {
 	return errors.Join(r.GatewayDocument.Validate(), oneLine("source", r.Source, MaxSource), nonNegative("expectRevision", r.ExpectRevision))
 }
 
-// GatewayExportRequest names a revision of the gateway settings (0: the current one).
-type GatewayExportRequest struct {
+// GatewayGetRequest names a revision of the gateway settings (0: the current one).
+type GatewayGetRequest struct {
 	Revision int `json:"revision,omitempty"`
 }
 
 // Validate checks the revision.
-func (r GatewayExportRequest) Validate() error { return nonNegative("revision", r.Revision) }
+func (r GatewayGetRequest) Validate() error { return nonNegative("revision", r.Revision) }
 
 // Validate checks the release name.
 func (r InstallRequest) Validate() error {

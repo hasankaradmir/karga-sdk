@@ -21,9 +21,9 @@ func TestWrongMethodIsNotAnOldServer(t *testing.T) {
 		_ = json.NewDecoder(w.Body).Decode(&e)
 		return w, e
 	}
-	w, e := ask(http.MethodGet, "/v1/list")
+	w, e := ask(http.MethodGet, "/v1/release/list")
 	if w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != http.MethodPost ||
-		!strings.Contains(e.Error, "use POST for /v1/list") || strings.Contains(e.Error, "upgrade") {
+		!strings.Contains(e.Error, "use POST for /v1/release/list") || strings.Contains(e.Error, "upgrade") {
 		t.Fatalf("GET /v1/list: %d %q %+v", w.Code, w.Header().Get("Allow"), e)
 	}
 	if _, e := ask(http.MethodPost, "/v1/no-such-thing"); !strings.Contains(e.Error, "does not know /v1/no-such-thing; upgrade karga-server") {

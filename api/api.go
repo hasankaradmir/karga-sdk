@@ -61,17 +61,17 @@ type Reconciler interface {
 
 // GatewayAdmin reads the host gateway and changes its settings, as documents only.
 type GatewayAdmin interface {
-	GatewayRoutes(ctx context.Context) ([]Exposed, error)
-	GatewayHealth(ctx context.Context) (State, error)
-	GatewaySettings(ctx context.Context) (Settings, map[string][]string, error)
+	ListGatewayRoutes(ctx context.Context) ([]Exposed, error)
+	GetGatewayHealth(ctx context.Context) (State, error)
+	GetGatewaySettings(ctx context.Context) (GatewaySettings, error)
 	// DiffGateway compares a gateway document (kind Gateway) with the settings the gateway runs
 	// on; it changes nothing. ApplyGateway applies one as a new revision, or keeps the current
-	// revision when anything fails. ExportGateway returns a revision as a document (0: the
-	// current one); GatewayHistory lists the revisions kept, oldest first.
+	// revision when anything fails. GetGateway returns a revision as a document (0: the
+	// current one); ListGatewayHistory lists the revisions kept, oldest first.
 	DiffGateway(ctx context.Context, doc GatewayDocument) (GatewayPlan, error)
 	ApplyGateway(ctx context.Context, req GatewayApplyRequest) (GatewayRevision, error)
-	ExportGateway(ctx context.Context, req GatewayExportRequest) (GatewayDocument, error)
-	GatewayHistory(ctx context.Context) ([]GatewayRevision, error)
+	GetGateway(ctx context.Context, req GatewayGetRequest) (GatewayDocument, error)
+	ListGatewayHistory(ctx context.Context) ([]GatewayRevision, error)
 }
 
 // Remote is a Backend reached over the socket: it also knows the server's version.
@@ -108,10 +108,6 @@ type (
 		Stdin    bool     `json:"stdin,omitempty"`
 		Width    uint     `json:"width,omitempty"`
 		Height   uint     `json:"height,omitempty"`
-	}
-	gatewaySettings struct {
-		Settings Settings            `json:"settings"`
-		Users    map[string][]string `json:"users"`
 	}
 	errorResponse struct {
 		Error  string `json:"error"`

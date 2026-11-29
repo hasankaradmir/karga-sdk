@@ -55,45 +55,42 @@ func NewServer(b Backend, version string, opts Options) *Server {
 		opts.Classify = func(error) error { return nil }
 	}
 	s := &Server{b: b, version: version, opts: opts, mux: http.NewServeMux()}
-	s.mux.HandleFunc("POST /v1/version", func(w http.ResponseWriter, r *http.Request) {
+	s.mux.HandleFunc("POST /v1/server/version", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, ServerVersion{Version: s.version, API: Version})
 	})
-	s.mux.HandleFunc("POST /v1/install", deploy(s, func(ctx context.Context, req InstallRequest, pkg string, progress func(Event)) (*Result, error) {
+	s.mux.HandleFunc("POST /v1/release/install", deploy(s, func(ctx context.Context, req InstallRequest, pkg string, progress func(Event)) (*Result, error) {
 		req.Package = pkg
 		return b.Install(ctx, req, progress)
 	}))
-	s.mux.HandleFunc("POST /v1/upgrade", deploy(s, func(ctx context.Context, req UpgradeRequest, pkg string, progress func(Event)) (*Result, error) {
+	s.mux.HandleFunc("POST /v1/release/upgrade", deploy(s, func(ctx context.Context, req UpgradeRequest, pkg string, progress func(Event)) (*Result, error) {
 		req.Package = pkg
 		return b.Upgrade(ctx, req, progress)
 	}))
-	s.mux.HandleFunc("POST /v1/rollback", deploy(s, func(ctx context.Context, req RollbackRequest, _ string, progress func(Event)) (*Result, error) {
+	s.mux.HandleFunc("POST /v1/release/rollback", deploy(s, func(ctx context.Context, req RollbackRequest, _ string, progress func(Event)) (*Result, error) {
 		return b.Rollback(ctx, req, progress)
 	}))
-	s.mux.HandleFunc("POST /v1/uninstall", mutation(s, b.Uninstall))
-	s.mux.HandleFunc("POST /v1/list", handle(s, func(ctx context.Context, _ struct{}) ([]Release, error) { return b.List(ctx) }))
-	s.mux.HandleFunc("POST /v1/history", handle(s, b.History))
-	s.mux.HandleFunc("POST /v1/values", handle(s, b.Values))
-	s.mux.HandleFunc("POST /v1/notes", handle(s, b.Notes))
-	s.mux.HandleFunc("POST /v1/manifest", handle(s, b.Manifest))
-	s.mux.HandleFunc("POST /v1/status", handle(s, b.Status))
-	s.mux.HandleFunc("POST /v1/diff", handle(s, b.Diff))
-	s.mux.HandleFunc("POST /v1/resources", handle(s, b.Resources))
-	s.mux.HandleFunc("POST /v1/events", handle(s, b.Events))
-	s.mux.HandleFunc("POST /v1/reconcile", mutation(s, b.Reconcile))
-	s.mux.HandleFunc("POST /v1/pause", mutation(s, noResult(b.Pause)))
-	s.mux.HandleFunc("POST /v1/resume", mutation(s, noResult(b.Resume)))
-	s.mux.HandleFunc("POST /v1/gateway/routes", handle(s, func(ctx context.Context, _ struct{}) ([]Exposed, error) { return b.GatewayRoutes(ctx) }))
-	s.mux.HandleFunc("POST /v1/gateway/health", handle(s, func(ctx context.Context, _ struct{}) (State, error) { return b.GatewayHealth(ctx) }))
-	s.mux.HandleFunc("POST /v1/gateway/settings", handle(s, func(ctx context.Context, _ struct{}) (gatewaySettings, error) {
-		settings, users, err := b.GatewaySettings(ctx)
-		return gatewaySettings{settings, users}, err
-	}))
+	s.mux.HandleFunc("POST /v1/release/uninstall", mutation(s, b.Uninstall))
+	s.mux.HandleFunc("POST /v1/release/list", handle(s, func(ctx context.Context, _ struct{}) ([]Release, error) { return b.List(ctx) }))
+	s.mux.HandleFunc("POST /v1/release/history", handle(s, b.History))
+	s.mux.HandleFunc("POST /v1/release/values", handle(s, b.Values))
+	s.mux.HandleFunc("POST /v1/release/notes", handle(s, b.Notes))
+	s.mux.HandleFunc("POST /v1/release/manifest", handle(s, b.Manifest))
+	s.mux.HandleFunc("POST /v1/release/status", handle(s, b.Status))
+	s.mux.HandleFunc("POST /v1/release/diff", handle(s, b.Diff))
+	s.mux.HandleFunc("POST /v1/release/resources", handle(s, b.Resources))
+	s.mux.HandleFunc("POST /v1/release/events", handle(s, b.Events))
+	s.mux.HandleFunc("POST /v1/release/reconcile", mutation(s, b.Reconcile))
+	s.mux.HandleFunc("POST /v1/release/pause", mutation(s, noResult(b.Pause)))
+	s.mux.HandleFunc("POST /v1/release/resume", mutation(s, noResult(b.Resume)))
+	s.mux.HandleFunc("POST /v1/gateway/routes", handle(s, func(ctx context.Context, _ struct{}) ([]Exposed, error) { return b.ListGatewayRoutes(ctx) }))
+	s.mux.HandleFunc("POST /v1/gateway/health", handle(s, func(ctx context.Context, _ struct{}) (State, error) { return b.GetGatewayHealth(ctx) }))
+	s.mux.HandleFunc("POST /v1/gateway/settings", handle(s, func(ctx context.Context, _ struct{}) (GatewaySettings, error) { return b.GetGatewaySettings(ctx) }))
 	s.mux.HandleFunc("POST /v1/gateway/diff", handle(s, b.DiffGateway))
 	s.mux.HandleFunc("POST /v1/gateway/apply", mutation(s, b.ApplyGateway))
-	s.mux.HandleFunc("POST /v1/gateway/export", handle(s, b.ExportGateway))
-	s.mux.HandleFunc("POST /v1/gateway/history", handle(s, func(ctx context.Context, _ struct{}) ([]GatewayRevision, error) { return b.GatewayHistory(ctx) }))
-	s.mux.HandleFunc("POST /v1/logs", s.logs)
-	s.mux.HandleFunc("POST /v1/exec", s.exec)
+	s.mux.HandleFunc("POST /v1/gateway/get", handle(s, b.GetGateway))
+	s.mux.HandleFunc("POST /v1/gateway/history", handle(s, func(ctx context.Context, _ struct{}) ([]GatewayRevision, error) { return b.ListGatewayHistory(ctx) }))
+	s.mux.HandleFunc("POST /v1/release/logs", s.logs)
+	s.mux.HandleFunc("POST /v1/release/exec", s.exec)
 	s.mux.HandleFunc("POST /v1/volume/backup", s.volumeBackup)
 	s.mux.HandleFunc("POST /v1/volume/restore", s.volumeRestore)
 	s.mux.HandleFunc("POST /v1/volume/undo-restore", s.volumeUndoRestore)
@@ -103,7 +100,7 @@ func NewServer(b Backend, version string, opts Options) *Server {
 // ServeHTTP implements http.Handler. It refuses clients of another Major API version;
 // /v1/version answers every client.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if got := r.Header.Get(apiHeader); !Compatible(got) && r.URL.Path != "/v1/version" {
+	if got := r.Header.Get(apiHeader); !Compatible(got) && r.URL.Path != "/v1/server/version" {
 		s.writeError(w, apiMismatch(got))
 		return
 	}

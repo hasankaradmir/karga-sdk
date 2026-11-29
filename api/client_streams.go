@@ -38,7 +38,7 @@ func (c *Client) download(ctx context.Context, path string, in any, w io.Writer)
 
 // Logs implements Backend.
 func (c *Client) Logs(ctx context.Context, req LogsRequest, w io.Writer) error {
-	_, err := c.download(ctx, "/v1/logs", req, w)
+	_, err := c.download(ctx, "/v1/release/logs", req, w)
 	return err
 }
 
