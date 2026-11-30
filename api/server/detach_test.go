@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -44,7 +43,7 @@ func (s *slow) List(context.Context) ([]api.Release, error) { return nil, nil }
 
 func serve(t *testing.T, b api.Backend) string {
 	t.Helper()
-	return testsock.Serve(t, New(b, "dev", Options{}))
+	return testsock.Serve(t, New(b, Options{}))
 }
 
 func TestOperationOutlivesTheClient(t *testing.T) {
@@ -73,47 +72,7 @@ func TestOperationOutlivesTheClient(t *testing.T) {
 	}
 }
 
-func TestAPIVersionContract(t *testing.T) {
-	sock := serve(t, &slow{})
-	v, err := api.NewClient(sock).Version(context.Background())
-	if err != nil || v.API != api.Version || v.Version != "dev" {
-		t.Fatalf("version: %+v %v", v, err)
-	}
-	post := func(api string) (int, string) {
-		t.Helper()
-		hc := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
-		}}}
-		req, _ := http.NewRequest(http.MethodPost, "http://karga/v1/release/list", strings.NewReader("{}"))
-		if api != "" {
-			req.Header.Set(wire.Header, api)
-		}
-		resp, err := hc.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = resp.Body.Close() }()
-		var e wire.ErrorResponse
-		_ = json.NewDecoder(resp.Body).Decode(&e)
-		return resp.StatusCode, e.Error
-	}
-	newer := fmt.Sprintf("%d.0", api.Major+1)
-	if code, msg := post(newer); code != http.StatusBadRequest || !strings.HasSuffix(msg, "karga speaks API "+newer+", karga-server API "+api.Version+": upgrade karga-server") {
-		t.Fatalf("newer client: %d %q", code, msg)
-	}
-	if code, msg := post("1"); code != http.StatusBadRequest || !strings.HasSuffix(msg, "upgrade karga") {
-		t.Fatalf("older client: %d %q", code, msg)
-	}
-	if code, msg := post(""); code != http.StatusBadRequest || !strings.HasSuffix(msg, "upgrade karga") {
-		t.Fatalf("client without a version: %d %q", code, msg)
-	}
-	// Another minor version of the same major works.
-	if code, msg := post(fmt.Sprintf("%d.%d", api.Major, api.Minor+1)); code != http.StatusOK {
-		t.Fatalf("newer minor: %d %q", code, msg)
-	}
-}
-
-// What an older server lacks is reported as an incompatibility, never ignored.
+// What the server lacks is reported as an incompatibility, never ignored.
 func TestNewerClientFeatures(t *testing.T) {
 	sock := serve(t, &slow{})
 	post := func(path, body string) wire.ErrorResponse {
@@ -122,7 +81,6 @@ func TestNewerClientFeatures(t *testing.T) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
 		}}}
 		req, _ := http.NewRequest(http.MethodPost, "http://karga"+path, strings.NewReader(body))
-		req.Header.Set(wire.Header, api.Version)
 		resp, err := hc.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -132,10 +90,10 @@ func TestNewerClientFeatures(t *testing.T) {
 		_ = json.NewDecoder(resp.Body).Decode(&e)
 		return e
 	}
-	if e := post("/v1/release/list", `{"since":"yesterday"}`); e.Code != "incompatible" || !strings.Contains(e.Error, `"since"`) {
+	if e := post("/release/list", `{"since":"yesterday"}`); e.Code != "incompatible" || !strings.Contains(e.Error, `"since"`) {
 		t.Fatalf("unknown field: %+v", e)
 	}
-	if e := post("/v1/something-new", `{}`); e.Code != "incompatible" {
+	if e := post("/something-new", `{}`); e.Code != "incompatible" {
 		t.Fatalf("unknown endpoint: %+v", e)
 	}
 }
@@ -157,7 +115,7 @@ func (e *execCtx) Exec(ctx context.Context, _ api.ExecRequest) (int, error) {
 // backend, as for every other endpoint.
 func TestExecKeepsTheRequestsContext(t *testing.T) {
 	b := &execCtx{got: make(chan any, 1)}
-	h := New(b, "dev", Options{})
+	h := New(b, Options{})
 	sock := testsock.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, "alice")))
 	}))

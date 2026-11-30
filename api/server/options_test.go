@@ -32,7 +32,7 @@ func (l *lagging) Uninstall(_ context.Context, req api.UninstallRequest) (*api.R
 // WithTimeout bounds a read, not a change; the User-Agent reaches the server.
 func TestClientOptionsAgainstAServer(t *testing.T) {
 	b := &lagging{ua: make(chan string, 4)}
-	h := New(b, "dev", Options{})
+	h := New(b, Options{})
 	sock := testsock.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b.ua <- r.UserAgent()
 		h.ServeHTTP(w, r)
@@ -53,7 +53,7 @@ func TestClientOptionsAgainstAServer(t *testing.T) {
 // before it reaches the backend.
 func TestPackagePartIsBounded(t *testing.T) {
 	b := &recorder{}
-	sock := testsock.Serve(t, New(b, "dev", Options{MaxRequest: 64}))
+	sock := testsock.Serve(t, New(b, Options{MaxRequest: 64}))
 	_, err := api.NewClient(sock).Install(context.Background(), api.InstallRequest{Name: "shop", Package: demoPkg}, nil)
 	if !errors.Is(err, api.ErrInvalid) || !strings.Contains(err.Error(), "package larger than 64 bytes") || len(b.calls) != 0 {
 		t.Fatalf("got %v, calls %v", err, b.calls)
@@ -63,7 +63,7 @@ func TestPackagePartIsBounded(t *testing.T) {
 // A package is read in memory: a deploy needs no temporary directory (a full disk does not stop it).
 func TestPackageNeedsNoTempDir(t *testing.T) {
 	b := &recorder{}
-	sock := testsock.Serve(t, New(b, "dev", Options{TempDir: filepath.Join(t.TempDir(), "missing")}))
+	sock := testsock.Serve(t, New(b, Options{TempDir: filepath.Join(t.TempDir(), "missing")}))
 	if _, err := api.NewClient(sock).Install(context.Background(), api.InstallRequest{Name: "shop", Package: demoPkg}, nil); err != nil {
 		t.Fatal(err)
 	}

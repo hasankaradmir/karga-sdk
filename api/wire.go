@@ -21,7 +21,7 @@ const (
 	ReleaseFailed       ReleaseStatus = "failed"
 	ReleaseUninstalling ReleaseStatus = "uninstalling"
 	ReleaseUninstalled  ReleaseStatus = "uninstalled"
-	// ReleaseUnreadable is a release whose state file karga-server cannot read; its status says why.
+	// ReleaseUnreadable is a release whose state file karga-agent cannot read; its status says why.
 	ReleaseUnreadable ReleaseStatus = "unreadable"
 )
 
@@ -84,7 +84,7 @@ const (
 	OperationAborted   OperationStatus = "aborted"
 )
 
-// OperationType is what an operation does: a user's command, or karga-server's own (reconcile,
+// OperationType is what an operation does: a user's command, or karga-agent's own (reconcile,
 // resume).
 type OperationType string
 
@@ -107,7 +107,7 @@ type Operation struct {
 	Type     OperationType   `json:"type"`
 	Revision int             `json:"revision"`
 	Status   OperationStatus `json:"status"`
-	// Actor is who asked for it: a user of the karga CLI, or karga-server (repairs, resumes).
+	// Actor is who asked for it: a user of the karga CLI, or karga-agent (repairs, resumes).
 	Actor string `json:"actor,omitempty"`
 	Steps []Step `json:"steps,omitempty"`
 	Error string `json:"error,omitempty"`
@@ -218,7 +218,7 @@ const (
 	PhaseFailed Phase = "failed"
 )
 
-// Event reports what karga-server is doing during an operation, for a live progress display.
+// Event reports what karga-agent is doing during an operation, for a live progress display.
 type Event struct {
 	Kind   resource.Kind `json:"kind"`
 	Name   string        `json:"name"`

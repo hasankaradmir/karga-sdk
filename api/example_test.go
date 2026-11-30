@@ -40,11 +40,11 @@ func serve(b api.Backend) (string, func()) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	go func() { _ = http.Serve(l, server.New(b, "dev", server.Options{})) }()
+	go func() { _ = http.Serve(l, server.New(b, server.Options{})) }()
 	return sock, func() { _ = l.Close(); _ = os.RemoveAll(dir) }
 }
 
-// A client of karga-server: errors keep their kind across the socket.
+// A client of karga-agent: errors keep their kind across the socket.
 func ExampleClient() {
 	sock, stop := serve(shop{})
 	defer stop()

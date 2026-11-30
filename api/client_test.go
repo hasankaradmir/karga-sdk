@@ -19,7 +19,7 @@ func TestClientDialErrors(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700); _ = os.RemoveAll(dir) })
 
-	_, err = NewClient(filepath.Join(dir, "missing.sock")).Version(context.Background())
+	_, err = NewClient(filepath.Join(dir, "missing.sock")).List(context.Background())
 	if !errors.Is(err, ErrNotRunning) {
 		t.Errorf("no socket: got %v, want ErrNotRunning", err)
 	}
@@ -36,7 +36,7 @@ func TestClientDialErrors(t *testing.T) {
 	if err := os.Chmod(dir, 0); err != nil {
 		t.Fatal(err)
 	}
-	_, err = NewClient(sock).Version(context.Background())
+	_, err = NewClient(sock).List(context.Background())
 	if errors.Is(err, ErrNotRunning) || !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), "permission denied on "+sock) {
 		t.Errorf("denied socket: got %v, want permission denied on %s", err, sock)
 	}

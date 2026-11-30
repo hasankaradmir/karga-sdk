@@ -191,7 +191,7 @@ var imageRef = regexp.MustCompile(`^(?:[a-zA-Z0-9.-]+(?::[0-9]+)?/)?[a-z0-9]+(?:
 const minMemory = 6 << 20
 
 // DefaultCaps are the Linux capabilities a container has by default (Docker's set). capAdd may name
-// them, typically after capDrop: [ALL]; karga-server refuses other capabilities unless the host
+// them, typically after capDrop: [ALL]; karga-agent refuses other capabilities unless the host
 // administrator allows them.
 func DefaultCaps() []string {
 	return []string{"AUDIT_WRITE", "CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "MKNOD",
@@ -252,7 +252,7 @@ func (q *Quantity) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// RestartPolicies returns a Workload's restart policies, Protocols its ports' protocols. karga-server
+// RestartPolicies returns a Workload's restart policies, Protocols its ports' protocols. karga-agent
 // checks the runtime requests it makes against the same sets. Each call returns a new slice.
 func RestartPolicies() []string { return []string{"always", "on-failure", "unless-stopped", "never"} }
 

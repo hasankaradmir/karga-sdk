@@ -80,8 +80,8 @@ func TestVolumeRisks(t *testing.T) {
 	}
 }
 
-// A stream karga-server breaks off (it stopped) is ErrDisconnected, not a raw EOF; a request the
-// caller stops (Ctrl-C) once sent is ErrDetached: it goes on in karga-server.
+// A stream karga-agent breaks off (it stopped) is ErrDisconnected, not a raw EOF; a request the
+// caller stops (Ctrl-C) once sent is ErrDetached: it goes on in karga-agent.
 func TestTransportErrors(t *testing.T) {
 	c := api.NewClient(serve(t, &aborting{&recorder{}}))
 	err := c.Logs(context.Background(), api.LogsRequest{Release: "shop"}, io.Discard)

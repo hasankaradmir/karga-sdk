@@ -21,7 +21,7 @@ import (
 	"github.com/hasankaradmir/karga-sdk/resource"
 )
 
-// Client talks to karga-server on a unix socket. It implements Remote.
+// Client talks to karga-agent on a unix socket. It implements Remote.
 type Client struct {
 	socket    string
 	hc        *http.Client
@@ -29,7 +29,7 @@ type Client struct {
 	userAgent string
 }
 
-var _ Remote = (*Client)(nil)
+var _ Backend = (*Client)(nil)
 
 // Option configures a Client.
 type Option func(*Client)
@@ -43,7 +43,7 @@ func WithHTTPClient(hc *http.Client) Option { return func(c *Client) { c.hc = hc
 // them.
 func WithTimeout(d time.Duration) Option { return func(c *Client) { c.timeout = d } }
 
-// WithUserAgent names the client in its requests' User-Agent (default "karga-sdk/<API version>").
+// WithUserAgent names the client in its requests' User-Agent (default "karga-sdk").
 func WithUserAgent(ua string) Option { return func(c *Client) { c.userAgent = ua } }
 
 // FromEnv takes the socket from KARGA_SOCKET when NewClient was given none.
@@ -58,7 +58,7 @@ func FromEnv() Option {
 // NewClient returns a client for the server listening on socket ("": DefaultSocket, or what
 // FromEnv finds).
 func NewClient(socket string, opts ...Option) *Client {
-	c := &Client{socket: socket, userAgent: "karga-sdk/" + Version}
+	c := &Client{socket: socket, userAgent: "karga-sdk"}
 	for _, o := range opts {
 		o(c)
 	}
@@ -109,7 +109,6 @@ func (c *Client) post(ctx context.Context, path string, body io.Reader, header h
 	for k, v := range header {
 		req.Header[k] = v
 	}
-	req.Header.Set(wire.Header, Version)
 	req.Header.Set("User-Agent", c.userAgent)
 	resp, err := c.hc.Do(req)
 	if err != nil {
@@ -118,7 +117,7 @@ func (c *Client) post(ctx context.Context, path string, body io.Reader, header h
 			if errors.Is(err, fs.ErrPermission) {
 				return nil, fmt.Errorf("%w on %s", fs.ErrPermission, c.socket)
 			}
-			return nil, fmt.Errorf("%w (no server on %s): start it with 'sudo systemctl start karga-server'", ErrNotRunning, c.socket)
+			return nil, fmt.Errorf("%w (no server on %s): start it with 'sudo systemctl start karga-agent'", ErrNotRunning, c.socket)
 		}
 		return nil, transportErr(ctx, err)
 	}
@@ -126,7 +125,7 @@ func (c *Client) post(ctx context.Context, path string, body io.Reader, header h
 		defer func() { _ = resp.Body.Close() }()
 		var e wire.ErrorResponse
 		if err := json.NewDecoder(resp.Body).Decode(&e); err != nil || e.Error == "" {
-			return nil, fmt.Errorf("karga-server: %s", resp.Status)
+			return nil, fmt.Errorf("karga-agent: %s", resp.Status)
 		}
 		return nil, remote(e.Error, e.Code, Reason(e.Reason))
 	}
@@ -170,11 +169,6 @@ func read[Out any](ctx context.Context, c *Client, path string, in any) (Out, er
 func do(ctx context.Context, c *Client, path string, in any) error {
 	_, err := call[struct{}](ctx, c, path, in)
 	return err
-}
-
-// Version returns the server's version.
-func (c *Client) Version(ctx context.Context) (ServerVersion, error) {
-	return read[ServerVersion](ctx, c, "/v1/server/version", struct{}{})
 }
 
 // maxPackageArchive bounds a package archive the client sends.
@@ -254,7 +248,7 @@ func (c *Client) follow(resp *http.Response, progress func(Event)) (deployLine, 
 	for sc.Scan() {
 		var l deployLine
 		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
-			return deployLine{}, fmt.Errorf("karga-server: %w", err)
+			return deployLine{}, fmt.Errorf("karga-agent: %w", err)
 		}
 		if l.Event != nil && progress != nil {
 			progress(*l.Event)
@@ -267,14 +261,14 @@ func (c *Client) follow(resp *http.Response, progress func(Event)) (deployLine, 
 		}
 	}
 	if err := sc.Err(); errors.Is(err, bufio.ErrTooLong) {
-		return deployLine{}, fmt.Errorf("karga-server: a progress line is longer than %d bytes", maxLine)
+		return deployLine{}, fmt.Errorf("karga-agent: a progress line is longer than %d bytes", maxLine)
 	} else if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return deployLine{}, fmt.Errorf("%w: %w", ErrDisconnected, err)
 	}
 	return deployLine{}, ErrDisconnected
 }
 
-// transportErr says what a failed exchange with karga-server means: the caller stopped it (Ctrl-C)
+// transportErr says what a failed exchange with karga-agent means: the caller stopped it (Ctrl-C)
 // after the request went out, so what it asked for goes on (ErrDetached); or the server went away
 // (ErrDisconnected). A deadline the caller set stays as it is.
 func transportErr(ctx context.Context, err error) error {
@@ -296,7 +290,7 @@ func (c *Client) Install(ctx context.Context, req InstallRequest, progress func(
 	if err != nil {
 		return nil, err
 	}
-	return c.deploy(ctx, "/v1/release/install", wire.DeployRequest[InstallRequest]{Request: req}, pkg, progress)
+	return c.deploy(ctx, "/release/install", wire.DeployRequest[InstallRequest]{Request: req}, pkg, progress)
 }
 
 // Upgrade implements Backend.
@@ -305,33 +299,33 @@ func (c *Client) Upgrade(ctx context.Context, req UpgradeRequest, progress func(
 	if err != nil {
 		return nil, err
 	}
-	return c.deploy(ctx, "/v1/release/upgrade", wire.DeployRequest[UpgradeRequest]{Request: req}, pkg, progress)
+	return c.deploy(ctx, "/release/upgrade", wire.DeployRequest[UpgradeRequest]{Request: req}, pkg, progress)
 }
 
 // Rollback implements Backend.
 func (c *Client) Rollback(ctx context.Context, req RollbackRequest, progress func(Event)) (*Result, error) {
-	return c.deploy(ctx, "/v1/release/rollback", wire.DeployRequest[RollbackRequest]{Request: req}, nil, progress)
+	return c.deploy(ctx, "/release/rollback", wire.DeployRequest[RollbackRequest]{Request: req}, nil, progress)
 }
 
 // Uninstall implements Backend.
 func (c *Client) Uninstall(ctx context.Context, req UninstallRequest) (*Result, error) {
-	return call[*Result](ctx, c, "/v1/release/uninstall", req)
+	return call[*Result](ctx, c, "/release/uninstall", req)
 }
 
 // List implements Backend.
 func (c *Client) List(ctx context.Context) ([]Release, error) {
-	return read[[]Release](ctx, c, "/v1/release/list", struct{}{})
+	return read[[]Release](ctx, c, "/release/list", struct{}{})
 }
 
 // History implements Backend.
 func (c *Client) History(ctx context.Context, req ReleaseRequest) ([]Revision, error) {
-	return read[[]Revision](ctx, c, "/v1/release/history", req)
+	return read[[]Revision](ctx, c, "/release/history", req)
 }
 
 // Values implements Backend. Numbers keep their kind: an integer comes back an int64, not a
 // float64 that YAML would print as 1e+06.
 func (c *Client) Values(ctx context.Context, req ValuesRequest) (map[string]any, error) {
-	raw, err := read[json.RawMessage](ctx, c, "/v1/release/values", req)
+	raw, err := read[json.RawMessage](ctx, c, "/release/values", req)
 	if err != nil {
 		return nil, err
 	}
@@ -368,12 +362,12 @@ func numbers(v any) any {
 
 // Notes implements Backend.
 func (c *Client) Notes(ctx context.Context, req RevisionRequest) (string, error) {
-	return read[string](ctx, c, "/v1/release/notes", req)
+	return read[string](ctx, c, "/release/notes", req)
 }
 
 // Manifest implements Backend.
 func (c *Client) Manifest(ctx context.Context, req RevisionRequest) ([]resource.Resource, error) {
-	docs, err := read[[]json.RawMessage](ctx, c, "/v1/release/manifest", req)
+	docs, err := read[[]json.RawMessage](ctx, c, "/release/manifest", req)
 	if err != nil {
 		return nil, err
 	}
@@ -390,22 +384,22 @@ func (c *Client) Manifest(ctx context.Context, req RevisionRequest) ([]resource.
 
 // Status implements Backend.
 func (c *Client) Status(ctx context.Context, req ReleaseRequest) (*StatusReport, error) {
-	return read[*StatusReport](ctx, c, "/v1/release/status", req)
+	return read[*StatusReport](ctx, c, "/release/status", req)
 }
 
 // Diff implements Backend.
 func (c *Client) Diff(ctx context.Context, req DiffRequest) (*RevisionDiff, error) {
-	return read[*RevisionDiff](ctx, c, "/v1/release/diff", req)
+	return read[*RevisionDiff](ctx, c, "/release/diff", req)
 }
 
 // Resources implements Backend.
 func (c *Client) Resources(ctx context.Context, req ReleaseRequest) ([]AppliedResource, error) {
-	return read[[]AppliedResource](ctx, c, "/v1/release/resources", req)
+	return read[[]AppliedResource](ctx, c, "/release/resources", req)
 }
 
 // Events implements Backend.
 func (c *Client) Events(ctx context.Context, req EventsRequest) ([]Operation, error) {
-	return read[[]Operation](ctx, c, "/v1/release/events", req)
+	return read[[]Operation](ctx, c, "/release/events", req)
 }
 
 // WatchEvents implements Backend: fn gets each operation the server sends until ctx ends (nil), fn
@@ -415,7 +409,7 @@ func (c *Client) WatchEvents(ctx context.Context, req EventsRequest, fn func(Ope
 	if err != nil {
 		return err
 	}
-	resp, err := c.post(ctx, "/v1/release/events/watch", bytes.NewReader(body), nil)
+	resp, err := c.post(ctx, "/release/events/watch", bytes.NewReader(body), nil)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil
@@ -428,7 +422,7 @@ func (c *Client) WatchEvents(ctx context.Context, req EventsRequest, fn func(Ope
 	for sc.Scan() {
 		var l wire.EventLine[Operation]
 		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
-			return fmt.Errorf("karga-server: %w", err)
+			return fmt.Errorf("karga-agent: %w", err)
 		}
 		if l.Error != "" {
 			return remote(l.Error, l.Code, Reason(l.Reason))
@@ -450,15 +444,15 @@ func (c *Client) WatchEvents(ctx context.Context, req EventsRequest, fn func(Ope
 
 // Reconcile implements Backend.
 func (c *Client) Reconcile(ctx context.Context, req ReconcileRequest) (*ReconcileResult, error) {
-	return call[*ReconcileResult](ctx, c, "/v1/release/reconcile", req)
+	return call[*ReconcileResult](ctx, c, "/release/reconcile", req)
 }
 
 // Pause implements Backend.
 func (c *Client) Pause(ctx context.Context, req ReleaseRequest) error {
-	return do(ctx, c, "/v1/release/pause", req)
+	return do(ctx, c, "/release/pause", req)
 }
 
 // Resume implements Backend.
 func (c *Client) Resume(ctx context.Context, req ReleaseRequest) error {
-	return do(ctx, c, "/v1/release/resume", req)
+	return do(ctx, c, "/release/resume", req)
 }
