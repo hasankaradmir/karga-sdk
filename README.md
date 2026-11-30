@@ -4,7 +4,7 @@ The Go module shared by the [karga CLI](https://github.com/hasankaradmir/karga-c
 [karga-agent](https://github.com/hasankaradmir/karga-agent). It holds only what both sides must
 agree on:
 
-- **the wire contract**: the API types, error kinds and version, and both ends of the protocol;
+- **the wire contract**: the API types and error kinds, and both ends of the protocol;
 - **the package format**: what a package is and how it renders, so `karga template` and
   `karga lint` give the same result as an install, without a server.
 
@@ -12,12 +12,12 @@ Behaviour and policy (state, runtime, plans, defaults) live in karga-agent; pres
 (printing, prompts, the scaffold of `karga create`) lives in the CLI.
 
 ```console
-go get github.com/hasankaradmir/karga-sdk
+go get github.com/hasankaradmir/karga-sdk@v0.0.1
 ```
 
 | Package | What it holds |
 |---|---|
-| `api` | Request, result and view types (`Release`, `Revision`, `Operation`, `Plan`, `Event`, …), error kinds, the API version, the `Backend` interface (the sum of `Deployer`, `Reader`, `Streamer`, `Reconciler` and `GatewayAdmin`), and the unix socket `Client` |
+| `api` | Request, result and view types (`Release`, `Revision`, `Operation`, `Plan`, `Event`, …), error kinds, the `Backend` interface (the sum of `Deployer`, `Reader`, `Streamer`, `Reconciler` and `GatewayAdmin`), and the unix socket `Client` |
 | `api/server` | The HTTP handler that serves a `Backend` (`server.New`), for karga-agent; a client does not import it |
 | `api/apitest` | Serves a `Backend` on a socket for tests of clients |
 | `packages` | The package engine: `Load`, `Lint`, `Render`, `Digest`; package metadata (`Package.yaml`); masking of secret values (`Manifest.Redact`, `RedactedDocuments`) |
