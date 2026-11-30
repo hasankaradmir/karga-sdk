@@ -15,14 +15,18 @@ import (
 // APIVersion is the only resource apiVersion accepted.
 const APIVersion = "karga.io/v1alpha1"
 
+// Kind is the kind of a resource. It is an alias: karga-server keeps kinds as plain strings below
+// the SDK, and a defined type would make every one of them a conversion.
+type Kind = string
+
 // Resource kinds.
 const (
-	KindWorkload = "Workload"
-	KindVolume   = "Volume"
-	KindNetwork  = "Network"
-	KindConfig   = "Config"
-	KindSecret   = "Secret"
-	KindService  = "Service"
+	KindWorkload Kind = "Workload"
+	KindVolume   Kind = "Volume"
+	KindNetwork  Kind = "Network"
+	KindConfig   Kind = "Config"
+	KindSecret   Kind = "Secret"
+	KindService  Kind = "Service"
 )
 
 // Metadata identifies a resource inside a release.
@@ -34,7 +38,7 @@ type Metadata struct {
 // *NetworkSpec, *ConfigSpec, *SecretSpec or *ServiceSpec, matching Kind.
 type Resource struct {
 	APIVersion string   `json:"apiVersion"`
-	Kind       string   `json:"kind"`
+	Kind       Kind     `json:"kind"`
 	Metadata   Metadata `json:"metadata"`
 	Spec       Spec     `json:"spec"`
 }
@@ -43,7 +47,7 @@ type Resource struct {
 // Spec type added to specs, and its validation and defaults live with it.
 type Spec interface {
 	// Kind is the kind the spec belongs to (KindWorkload, …).
-	Kind() string
+	Kind() Kind
 	validate() error
 	setDefaults()
 }
@@ -65,8 +69,8 @@ var specs = []func() Spec{
 }
 
 // newSpec makes a new, empty Spec by kind.
-var newSpec = func() map[string]func() Spec {
-	m := map[string]func() Spec{}
+var newSpec = func() map[Kind]func() Spec {
+	m := map[Kind]func() Spec{}
 	for _, mk := range specs {
 		m[mk().Kind()] = mk
 	}
@@ -79,7 +83,7 @@ var moved = []string{"hostPort", "hostIP", "routes"}
 // header is a document before its spec is decoded.
 type header struct {
 	APIVersion string          `json:"apiVersion"`
-	Kind       string          `json:"kind"`
+	Kind       Kind            `json:"kind"`
 	Metadata   Metadata        `json:"metadata"`
 	Spec       json.RawMessage `json:"spec"`
 }
@@ -163,7 +167,7 @@ func Decode(doc []byte) (Resource, error) {
 // conversions bring a stored resource of an older apiVersion (the key) to APIVersion: its spec, as
 // JSON, is rewritten for its kind. A karga whose resources change their schema adds one for the
 // version it leaves, so state an older karga wrote stays readable.
-var conversions = map[string]func(kind string, spec json.RawMessage) (json.RawMessage, error){}
+var conversions = map[string]func(kind Kind, spec json.RawMessage) (json.RawMessage, error){}
 
 // DecodeStored parses a spec karga stored itself (JSON, already validated when it was applied).
 // Fields an older karga wrote and this one no longer knows are ignored, so old state stays readable;
@@ -230,9 +234,9 @@ func ValidateSet(rs []Resource) error {
 }
 
 // checkNames checks that names are valid, not karga's, and unique per kind; it returns them by kind.
-func checkNames(rs []Resource) (map[string]map[string]bool, error) {
+func checkNames(rs []Resource) (map[Kind]map[string]bool, error) {
 	var errs []error
-	defined := map[string]map[string]bool{}
+	defined := map[Kind]map[string]bool{}
 	for _, r := range rs {
 		if !IsDNSLabel(r.Metadata.Name) {
 			errs = append(errs, fmt.Errorf("%s %q: metadata.name must be a DNS label", r.Kind, r.Metadata.Name))
@@ -252,7 +256,7 @@ func checkNames(rs []Resource) (map[string]map[string]bool, error) {
 }
 
 // checkWorkloadRefs checks that what workloads mount, join, depend on and take variables from is defined.
-func checkWorkloadRefs(rs []Resource, defined map[string]map[string]bool) error {
+func checkWorkloadRefs(rs []Resource, defined map[Kind]map[string]bool) error {
 	var errs []error
 	for _, r := range rs {
 		w, ok := r.Spec.(*WorkloadSpec)

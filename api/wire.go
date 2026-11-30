@@ -1,6 +1,10 @@
 package api
 
-import "time"
+import (
+	"time"
+
+	"github.com/hasankaradmir/karga-sdk/resource"
+)
 
 // The views of releases, revisions, operations and plans that travel between the CLI and the
 // server. The server keeps its own state model and maps it to these; they change only with the API.
@@ -63,10 +67,10 @@ type Revision struct {
 
 // AppliedResource is one resource of a release as it is applied on the runtime.
 type AppliedResource struct {
-	Kind        string `json:"kind"`
-	Name        string `json:"name"`
-	Revision    int    `json:"revision"`
-	RuntimeName string `json:"runtimeName"`
+	Kind        resource.Kind `json:"kind"`
+	Name        string        `json:"name"`
+	Revision    int           `json:"revision"`
+	RuntimeName string        `json:"runtimeName"`
 }
 
 // OperationStatus is where an operation is.
@@ -116,11 +120,11 @@ type Operation struct {
 // Step is one runtime action of an operation. Action is what it did (create, start, restart,
 // sync, ...).
 type Step struct {
-	Kind   string     `json:"kind"`
-	Name   string     `json:"name"`
-	Action string     `json:"action"`
-	Status StepStatus `json:"status"`
-	Error  string     `json:"error,omitempty"`
+	Kind   resource.Kind `json:"kind"`
+	Name   string        `json:"name"`
+	Action string        `json:"action"`
+	Status StepStatus    `json:"status"`
+	Error  string        `json:"error,omitempty"`
 }
 
 // StepStatus is how a step ended.
@@ -152,14 +156,14 @@ type Plan struct {
 
 // Change is what a plan does to one resource.
 type Change struct {
-	Kind   string        `json:"kind"`
+	Kind   resource.Kind `json:"kind"`
 	Name   string        `json:"name"`
 	Action Action        `json:"action"`
 	Fields []FieldChange `json:"fields,omitempty"`
 	// Strategy is how a workload update is applied (recreate or replace); StrategyReason says why
 	// a requested replace fell back to recreate.
-	Strategy       string `json:"strategy,omitempty"`
-	StrategyReason string `json:"strategyReason,omitempty"`
+	Strategy       resource.Strategy `json:"strategy,omitempty"`
+	StrategyReason string            `json:"strategyReason,omitempty"`
 	// Notice says what deleting a volume does to its data ("" for other changes).
 	Notice string `json:"notice,omitempty"`
 }
@@ -173,7 +177,7 @@ type FieldChange struct {
 
 // ResourceDiff is how one resource differs between two revisions.
 type ResourceDiff struct {
-	Kind   string        `json:"kind"`
+	Kind   resource.Kind `json:"kind"`
 	Name   string        `json:"name"`
 	Action Action        `json:"action"` // create, update or delete (from the first to the second)
 	Fields []FieldChange `json:"fields,omitempty"`
@@ -197,24 +201,27 @@ func (c Change) Label() string {
 	return c.Strategy
 }
 
+// Phase is a step of an Event's progress.
+type Phase string
+
 // Progress phases of an Event.
 const (
-	PhasePull   = "pull"
-	PhaseCreate = "create"
-	PhaseStart  = "start"
-	PhaseWait   = "wait"
-	PhaseSwitch = "switch"
-	PhaseDrain  = "drain"
-	PhaseStop   = "stop"
-	PhaseRemove = "remove"
-	PhaseDone   = "done"
-	PhaseFailed = "failed"
+	PhasePull   Phase = "pull"
+	PhaseCreate Phase = "create"
+	PhaseStart  Phase = "start"
+	PhaseWait   Phase = "wait"
+	PhaseSwitch Phase = "switch"
+	PhaseDrain  Phase = "drain"
+	PhaseStop   Phase = "stop"
+	PhaseRemove Phase = "remove"
+	PhaseDone   Phase = "done"
+	PhaseFailed Phase = "failed"
 )
 
 // Event reports what karga-server is doing during an operation, for a live progress display.
 type Event struct {
-	Kind   string `json:"kind"`
-	Name   string `json:"name"`
-	Phase  string `json:"phase"`
-	Detail string `json:"detail,omitempty"`
+	Kind   resource.Kind `json:"kind"`
+	Name   string        `json:"name"`
+	Phase  Phase         `json:"phase"`
+	Detail string        `json:"detail,omitempty"`
 }

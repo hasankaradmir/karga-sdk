@@ -166,7 +166,7 @@ func (r InstallRequest) Validate() error {
 
 // Validate checks the release name and the strategy, and the confirmation.
 func (r UpgradeRequest) Validate() error {
-	return errors.Join(resource.ValidateReleaseName(r.Name), ValidateStrategy(r.Strategy), r.Values.Validate(), confirmed(r.Risk(), r.Confirmed))
+	return errors.Join(resource.ValidateReleaseName(r.Name), resource.ValidateStrategy(r.Strategy), r.Values.Validate(), confirmed(r.Risk(), r.Confirmed))
 }
 
 // Risk says what data the upgrade may delete.
@@ -174,7 +174,7 @@ func (r UpgradeRequest) Risk() string { return r.risk(r.Name) }
 
 // Validate checks the release name, the revision and the strategy, and the confirmation.
 func (r RollbackRequest) Validate() error {
-	return errors.Join(resource.ValidateReleaseName(r.Name), nonNegative("revision", r.Revision), ValidateStrategy(r.Strategy),
+	return errors.Join(resource.ValidateReleaseName(r.Name), nonNegative("revision", r.Revision), resource.ValidateStrategy(r.Strategy),
 		confirmed(r.Risk(), r.Confirmed))
 }
 
@@ -196,15 +196,6 @@ func confirmed(risk string, ok bool) error {
 		return nil
 	}
 	return WithReason(fmt.Errorf("confirmation needed: %s", risk), ReasonNeedsConfirmation)
-}
-
-// ValidateStrategy checks a strategy that overrides every workload's updateStrategy: recreate,
-// replace, or empty (each workload's own).
-func ValidateStrategy(s string) error {
-	if s != "" && s != resource.StrategyRecreate && s != resource.StrategyReplace {
-		return fmt.Errorf("strategy: %q must be %s or %s", s, resource.StrategyRecreate, resource.StrategyReplace)
-	}
-	return nil
 }
 
 // Validate checks the release name, and the confirmation.
