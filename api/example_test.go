@@ -18,7 +18,7 @@ import (
 type shop struct{ api.Backend }
 
 func (shop) List(context.Context) ([]api.Release, error) {
-	return []api.Release{{Name: "shop", Status: api.StatusDeployed, CurrentRevision: 3}}, nil
+	return []api.Release{{Name: "shop", Status: api.ReleaseDeployed, CurrentRevision: 3}}, nil
 }
 
 func (shop) Status(_ context.Context, req api.ReleaseRequest) (*api.StatusReport, error) {
