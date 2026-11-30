@@ -70,7 +70,8 @@ type Result struct {
 	From     int           `json:"from"`
 	Status   ReleaseStatus `json:"status"`
 	DryRun   bool          `json:"dryRun,omitempty"`
-	// NoOp is set when an install found the release already deployed with the same package and values.
+	// NoOp is set when an install or an upgrade found the release deployed with the same package and
+	// values, and nothing to change on the runtime: no revision was made.
 	NoOp bool `json:"noop,omitempty"`
 	Plan Plan `json:"plan"`
 	// Warnings are problems that did not stop the operation.
