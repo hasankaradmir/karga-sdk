@@ -57,5 +57,8 @@ jobs:
           go-version: stable
       - run: |
           base=$(git describe --tags --abbrev=0 2>/dev/null) || { echo "no release to compare with yet"; exit 0; }
+          # The proxy still lists a withdrawn v0.1.0 (COMPATIBILITY.md), so gorelease cannot suggest a
+          # version on its own: check the next patch of the last tag instead.
+          next=$(echo "$base" | awk -F. '{print $1"."$2"."$3+1}')
           # golang.org/x/exp has no tagged versions: pinned by pseudo-version; bump it deliberately.
-          go run golang.org/x/exp/cmd/gorelease@v0.0.0-20261117202309-7a49493bfd90 -base="$base"
+          go run golang.org/x/exp/cmd/gorelease@v0.0.0-20261117202309-7a49493bfd90 -base="$base" -version="$next"
