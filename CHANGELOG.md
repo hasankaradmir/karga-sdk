@@ -76,6 +76,7 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   tests of API clients.
 
 ### Changed
+- `Result.NoOp` is set by an upgrade too, when nothing changed and no revision was made.
 - The SDK needs Go 1.26 (was 1.27.4): it supports the last two Go releases, and CI tests both
   (COMPATIBILITY.md).
 - `resource.DecodeStored` converts a stored resource of an older apiVersion through a registered
