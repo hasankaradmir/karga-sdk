@@ -10,15 +10,15 @@ type ReleaseStatus string
 
 // Release statuses.
 const (
-	StatusPending      ReleaseStatus = "pending"
-	StatusDeploying    ReleaseStatus = "deploying"
-	StatusDeployed     ReleaseStatus = "deployed"
-	StatusUpgrading    ReleaseStatus = "upgrading"
-	StatusFailed       ReleaseStatus = "failed"
-	StatusUninstalling ReleaseStatus = "uninstalling"
-	StatusUninstalled  ReleaseStatus = "uninstalled"
-	// StatusUnreadable is a release whose state file karga-server cannot read; its status says why.
-	StatusUnreadable ReleaseStatus = "unreadable"
+	ReleasePending      ReleaseStatus = "pending"
+	ReleaseDeploying    ReleaseStatus = "deploying"
+	ReleaseDeployed     ReleaseStatus = "deployed"
+	ReleaseUpgrading    ReleaseStatus = "upgrading"
+	ReleaseFailed       ReleaseStatus = "failed"
+	ReleaseUninstalling ReleaseStatus = "uninstalling"
+	ReleaseUninstalled  ReleaseStatus = "uninstalled"
+	// ReleaseUnreadable is a release whose state file karga-server cannot read; its status says why.
+	ReleaseUnreadable ReleaseStatus = "unreadable"
 )
 
 // Release is an installed instance of a package.

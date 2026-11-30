@@ -67,7 +67,7 @@ type Reconciler interface {
 // GatewayAdmin reads the host gateway and changes its settings, as documents only.
 type GatewayAdmin interface {
 	ListGatewayRoutes(ctx context.Context) ([]Exposed, error)
-	GetGatewayHealth(ctx context.Context) (State, error)
+	GetGatewayHealth(ctx context.Context) (GatewayState, error)
 	GetGatewaySettings(ctx context.Context) (GatewaySettings, error)
 	// DiffGateway compares a gateway document (kind Gateway) with the settings the gateway runs
 	// on; it changes nothing. ApplyGateway applies one as a new revision, or keeps the current

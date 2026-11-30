@@ -10,8 +10,8 @@ func (c *Client) ListGatewayRoutes(ctx context.Context) ([]Exposed, error) {
 }
 
 // GetGatewayHealth implements Backend.
-func (c *Client) GetGatewayHealth(ctx context.Context) (State, error) {
-	return read[State](ctx, c, "/v1/gateway/health", struct{}{})
+func (c *Client) GetGatewayHealth(ctx context.Context) (GatewayState, error) {
+	return read[GatewayState](ctx, c, "/v1/gateway/health", struct{}{})
 }
 
 // GetGatewaySettings implements Backend.

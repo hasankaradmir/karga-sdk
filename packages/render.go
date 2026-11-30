@@ -67,6 +67,7 @@ type Manifest struct {
 	Values    map[string]any
 	Documents []Document
 	// SecretPaths are the writeOnly value paths from values.schema.json: never store or print them.
+	// An AnyKey element matches every key or index.
 	SecretPaths [][]string
 	// Notes is the rendered NOTES.txt with writeOnly values replaced by <redacted>.
 	Notes string
@@ -274,8 +275,12 @@ func (m *Manifest) Resources() []resource.Resource {
 // Redacted replaces writeOnly and Secret values wherever karga shows or stores them.
 const Redacted = "<redacted>"
 
+// AnyKey is the element of a secret path (Manifest.SecretPaths) that matches every key of an object
+// and every index of a list.
+const AnyKey = values.Any
+
 // MaskValues returns a copy of vals with every value at paths (Manifest.SecretPaths, which may hold
-// values.Any for every key or element) replaced by Redacted, for storing or showing them.
+// AnyKey for every key or element) replaced by Redacted, for storing or showing them.
 func MaskValues(vals map[string]any, paths [][]string) map[string]any {
 	out, _ := values.Mask(vals, paths, Redacted).(map[string]any)
 	return out

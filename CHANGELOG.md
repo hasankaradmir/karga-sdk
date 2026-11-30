@@ -5,6 +5,16 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+### Changed (Go API, breaking; the wire and API 6.0 are unchanged)
+- Release status constants are named like their siblings (`RevisionX`, `OperationX`): `StatusPending`
+  … `StatusUnreadable` are now `ReleasePending` … `ReleaseUnreadable`.
+- `api.State` is `GatewayState`, `api.Settings` is `GatewayConfig`, and `GatewaySettings.Settings`
+  is `GatewaySettings.Config` (JSON `settings` as before).
+
+### Added
+- `packages.AnyKey`: the secret path element that matches every key or index (it was documented as
+  the internal `values.Any`).
+
 ### Removed
 - **API 5.0 (breaking):** the gateway settings change through documents only (`DiffGateway`,
   `ApplyGateway`). `SetGatewayAccessLog`, `SetGatewayListen`, `AddGatewayListener`,

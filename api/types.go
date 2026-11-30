@@ -238,7 +238,7 @@ func (s ResourceStatus) Healthy() bool {
 // Healthy reports whether the release is deployed, no operation on it was interrupted, and every
 // resource is healthy. karga status exits 6 when it is not.
 func (r *StatusReport) Healthy() bool {
-	if r.Release.Status != StatusDeployed || r.Interrupted != "" {
+	if r.Release.Status != ReleaseDeployed || r.Interrupted != "" {
 		return false
 	}
 	for _, x := range r.Resources {
@@ -319,13 +319,13 @@ type ListenerOptions struct {
 
 // GatewaySettings are the gateway's settings in force and, per listener, the services using it.
 type GatewaySettings struct {
-	Settings Settings            `json:"settings"`
-	Users    map[string][]string `json:"users"`
+	Config GatewayConfig       `json:"settings"`
+	Users  map[string][]string `json:"users"`
 }
 
-// Settings are the host administrator's gateway: where it listens and on which listeners. They
+// GatewayConfig are the host administrator's gateway: where it listens and on which listeners. They
 // outlive the gateway container. Packages cannot change them.
-type Settings struct {
+type GatewayConfig struct {
 	// Listen are the host addresses every listener binds (default 127.0.0.1: nothing is reachable
 	// from other machines until the administrator says so).
 	Listen    []string   `json:"listen,omitempty"`
@@ -333,8 +333,8 @@ type Settings struct {
 	AccessLog bool       `json:"accessLog"`
 }
 
-// State is the health part of `karga gateway status`.
-type State struct {
+// GatewayState is the health part of `karga gateway status`.
+type GatewayState struct {
 	// Container is the gateway container's state, or "missing" when no release needs it.
 	Container string   `json:"container"`
 	Ready     bool     `json:"ready"`
