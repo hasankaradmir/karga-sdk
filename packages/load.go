@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"strings"
@@ -44,9 +45,27 @@ func Load(path string) (*Package, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	p, err := fromFiles(files)
+	p, err := fromFilesWithDigest(files)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return p, nil
+}
+
+// LoadArchive reads a package from r, a .tgz archive (what a client sends), in memory.
+func LoadArchive(r io.Reader) (*Package, error) {
+	files, err := archive.Unpack(r, archive.DefaultLimits)
+	if err != nil {
+		return nil, err
+	}
+	return fromFilesWithDigest(files)
+}
+
+// fromFilesWithDigest is fromFiles with the content digest set.
+func fromFilesWithDigest(files map[string][]byte) (*Package, error) {
+	p, err := fromFiles(files)
+	if err != nil {
+		return nil, err
 	}
 	p.Digest = archive.ContentDigest(files)
 	return p, nil

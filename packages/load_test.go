@@ -84,6 +84,13 @@ func TestLoadArchive(t *testing.T) {
 	if !reflect.DeepEqual(fromTgz, fromDir) {
 		t.Fatalf("archive and directory differ:\n%+v\n%+v", fromTgz, fromDir)
 	}
+	inMemory, err := LoadArchive(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(inMemory, fromDir) {
+		t.Fatalf("archive read in memory and directory differ:\n%+v\n%+v", inMemory, fromDir)
+	}
 }
 
 func keys(m map[string][]byte) []string {
