@@ -13,7 +13,7 @@ type ConfigSpec struct {
 }
 
 // Kind implements Spec.
-func (*ConfigSpec) Kind() string { return KindConfig }
+func (*ConfigSpec) Kind() Kind { return KindConfig }
 
 func (s *ConfigSpec) setDefaults() {}
 
@@ -25,7 +25,7 @@ type SecretSpec struct {
 }
 
 // Kind implements Spec.
-func (*SecretSpec) Kind() string { return KindSecret }
+func (*SecretSpec) Kind() Kind { return KindSecret }
 
 func (s *SecretSpec) setDefaults() {}
 

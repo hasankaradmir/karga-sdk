@@ -53,11 +53,23 @@ type EnvFrom struct {
 	Key    string `json:"key"`
 }
 
+// Strategy is how an upgrade replaces a workload's container.
+type Strategy string
+
 // Update strategies.
 const (
-	StrategyRecreate = "recreate"
-	StrategyReplace  = "replace"
+	StrategyRecreate Strategy = "recreate"
+	StrategyReplace  Strategy = "replace"
 )
+
+// ValidateStrategy checks a strategy that overrides every workload's updateStrategy: recreate,
+// replace, or empty (each workload's own).
+func ValidateStrategy(s Strategy) error {
+	if s != "" && s != StrategyRecreate && s != StrategyReplace {
+		return fmt.Errorf("strategy: %q must be %s or %s", s, StrategyRecreate, StrategyReplace)
+	}
+	return nil
+}
 
 // DefaultStopTimeout is how long a container gets to shut down when no stopTimeout is set.
 const DefaultStopTimeout = 10 * time.Second
@@ -78,14 +90,14 @@ const DefaultDrainTimeout = 10 * time.Second
 
 // UpdateStrategy selects recreate (stop, then start) or replace (start, then stop).
 type UpdateStrategy struct {
-	Type string `json:"type,omitempty"`
+	Type Strategy `json:"type,omitempty"`
 	// DrainTimeout is how long a replace waits for the old container's connections to finish
 	// (behind karga's proxies) and then its graceful stop timeout.
 	DrainTimeout string `json:"drainTimeout,omitempty"`
 }
 
 // Strategy returns the requested update strategy and drain timeout, with defaults applied.
-func (s *WorkloadSpec) Strategy() (string, time.Duration) {
+func (s *WorkloadSpec) Strategy() (Strategy, time.Duration) {
 	typ, drain := StrategyRecreate, DefaultDrainTimeout
 	if u := s.UpdateStrategy; u != nil {
 		if u.Type != "" {
@@ -129,7 +141,7 @@ type Mount struct {
 }
 
 // Target returns the kind and name of the mounted resource.
-func (m Mount) Target() (kind, name string) {
+func (m Mount) Target() (kind Kind, name string) {
 	switch {
 	case m.Volume != "":
 		return KindVolume, m.Volume
@@ -240,13 +252,14 @@ func (q *Quantity) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// RestartPolicies are a Workload's restart policies, Protocols its ports' protocols. karga-server
-// checks the runtime requests it makes against the same sets.
-var (
-	RestartPolicies = []string{"always", "on-failure", "unless-stopped", "never"}
-	Protocols       = []string{"tcp", "udp"}
-	pullPolicies    = []string{"always", "if-not-present", "never"}
-)
+// RestartPolicies returns a Workload's restart policies, Protocols its ports' protocols. karga-server
+// checks the runtime requests it makes against the same sets. Each call returns a new slice.
+func RestartPolicies() []string { return []string{"always", "on-failure", "unless-stopped", "never"} }
+
+// Protocols returns the protocols a port may use (see RestartPolicies).
+func Protocols() []string { return []string{"tcp", "udp"} }
+
+var pullPolicies = []string{"always", "if-not-present", "never"}
 
 // ValidPort reports whether n is a TCP or UDP port number (1-65535).
 func ValidPort(n int) bool { return n >= 1 && n <= 65535 }
@@ -254,7 +267,7 @@ func ValidPort(n int) bool { return n >= 1 && n <= 65535 }
 var routeHost = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
 
 // Kind implements Spec.
-func (*WorkloadSpec) Kind() string { return KindWorkload }
+func (*WorkloadSpec) Kind() Kind { return KindWorkload }
 
 func (s *WorkloadSpec) setDefaults() {
 	if s.RestartPolicy == "" {
@@ -325,7 +338,7 @@ func (s *WorkloadSpec) validateImage() error {
 	case !imageRef.MatchString(s.Image):
 		errs = append(errs, fmt.Errorf("spec.image: %q is not an image reference ([registry/]repository[:tag][@sha256:digest])", s.Image))
 	}
-	if !slices.Contains(RestartPolicies, s.RestartPolicy) {
+	if !slices.Contains(RestartPolicies(), s.RestartPolicy) {
 		errs = append(errs, fmt.Errorf("spec.restartPolicy: %q must be one of always, on-failure, unless-stopped, never", s.RestartPolicy))
 	}
 	if !slices.Contains(pullPolicies, s.PullPolicy) {
@@ -372,7 +385,7 @@ func (s *WorkloadSpec) validatePorts() error {
 		if !ValidPort(p.ContainerPort) {
 			errs = append(errs, fmt.Errorf("spec.ports[%d].containerPort: %d out of range 1-65535", i, p.ContainerPort))
 		}
-		if !slices.Contains(Protocols, p.Protocol) {
+		if !slices.Contains(Protocols(), p.Protocol) {
 			errs = append(errs, fmt.Errorf("spec.ports[%d].protocol: %q must be tcp or udp", i, p.Protocol))
 		}
 	}

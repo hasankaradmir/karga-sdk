@@ -4,14 +4,14 @@ import "testing"
 
 func TestStatusHealthy(t *testing.T) {
 	ok := ResourceStatus{Desired: DesiredApplied, Actual: ActualRunning, Health: HealthHealthy}
-	deployed := Release{Status: StatusDeployed}
+	deployed := Release{Status: ReleaseDeployed}
 	for name, tc := range map[string]struct {
 		rep  StatusReport
 		want bool
 	}{
 		"healthy":            {StatusReport{Release: deployed, Resources: []ResourceStatus{ok, {Desired: DesiredApplied, Actual: ActualPresent}}}, true},
 		"no health check":    {StatusReport{Release: deployed, Resources: []ResourceStatus{{Desired: DesiredApplied, Actual: ActualRunning, Health: HealthNone}}}, true},
-		"failed release":     {StatusReport{Release: Release{Status: StatusFailed}, Resources: []ResourceStatus{ok}}, false},
+		"failed release":     {StatusReport{Release: Release{Status: ReleaseFailed}, Resources: []ResourceStatus{ok}}, false},
 		"interrupted":        {StatusReport{Release: deployed, Interrupted: "upgrade 3", Resources: []ResourceStatus{ok}}, false},
 		"failed apply":       {StatusReport{Release: deployed, Resources: []ResourceStatus{{Desired: DesiredFailed, Actual: ActualRunning}}}, false},
 		"missing":            {StatusReport{Release: deployed, Resources: []ResourceStatus{{Desired: DesiredApplied, Actual: ActualMissing}}}, false},

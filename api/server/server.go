@@ -91,7 +91,7 @@ func New(b api.Backend, version string, opts Options) *Server {
 	s.mux.HandleFunc("POST /v1/release/pause", mutation(s, noResult(b.Pause)))
 	s.mux.HandleFunc("POST /v1/release/resume", mutation(s, noResult(b.Resume)))
 	s.mux.HandleFunc("POST /v1/gateway/routes", handle(s, func(ctx context.Context, _ struct{}) ([]api.Exposed, error) { return b.ListGatewayRoutes(ctx) }))
-	s.mux.HandleFunc("POST /v1/gateway/health", handle(s, func(ctx context.Context, _ struct{}) (api.State, error) { return b.GetGatewayHealth(ctx) }))
+	s.mux.HandleFunc("POST /v1/gateway/health", handle(s, func(ctx context.Context, _ struct{}) (api.GatewayState, error) { return b.GetGatewayHealth(ctx) }))
 	s.mux.HandleFunc("POST /v1/gateway/settings", handle(s, func(ctx context.Context, _ struct{}) (api.GatewaySettings, error) { return b.GetGatewaySettings(ctx) }))
 	s.mux.HandleFunc("POST /v1/gateway/diff", handle(s, b.DiffGateway))
 	s.mux.HandleFunc("POST /v1/gateway/apply", mutation(s, b.ApplyGateway))

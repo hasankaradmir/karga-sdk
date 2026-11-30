@@ -118,11 +118,11 @@ func (r *recorder) Resume(_ context.Context, req api.ReleaseRequest) error {
 func (r *recorder) ListGatewayRoutes(context.Context) ([]api.Exposed, error) {
 	return []api.Exposed{{Release: "shop"}}, r.rec("ListGatewayRoutes", nil)
 }
-func (r *recorder) GetGatewayHealth(context.Context) (api.State, error) {
-	return api.State{Container: "running"}, r.rec("GetGatewayHealth", nil)
+func (r *recorder) GetGatewayHealth(context.Context) (api.GatewayState, error) {
+	return api.GatewayState{Container: "running"}, r.rec("GetGatewayHealth", nil)
 }
 func (r *recorder) GetGatewaySettings(context.Context) (api.GatewaySettings, error) {
-	return api.GatewaySettings{Settings: api.Settings{AccessLog: true}, Users: map[string][]string{"web": {"shop"}}}, r.rec("GetGatewaySettings", nil)
+	return api.GatewaySettings{Config: api.GatewayConfig{AccessLog: true}, Users: map[string][]string{"web": {"shop"}}}, r.rec("GetGatewaySettings", nil)
 }
 func (r *recorder) DiffGateway(_ context.Context, doc api.GatewayDocument) (api.GatewayPlan, error) {
 	return api.GatewayPlan{Changes: []api.GatewayChange{{Kind: "listener", Name: "web", Action: "change", Fields: []string{"timeout: - -> 30s"}}}},
@@ -270,7 +270,7 @@ func TestEveryEndpointRoundTrips(t *testing.T) {
 		{"ListGatewayHistory", func() (any, error) { return c.ListGatewayHistory(ctx) }, nil},
 		{"GetGatewaySettings", func() (any, error) {
 			gs, err := c.GetGatewaySettings(ctx)
-			s, users := gs.Settings, gs.Users
+			s, users := gs.Config, gs.Users
 			if err == nil && (!s.AccessLog || len(users["web"]) != 1) {
 				return nil, fmt.Errorf("settings %+v %v", s, users)
 			}

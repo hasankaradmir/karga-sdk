@@ -3,10 +3,12 @@ package api
 import (
 	"io"
 	"time"
+
+	"github.com/hasankaradmir/karga-sdk/resource"
 )
 
 // KindProxy is the kind of the release proxy in plans and status reports; packages do not write it.
-const KindProxy = "Proxy"
+const KindProxy resource.Kind = "Proxy"
 
 // Protocol is a gateway listener's protocol.
 type Protocol string
@@ -46,7 +48,8 @@ func (d *Duration) UnmarshalText(b []byte) error {
 	return err
 }
 
-// Set is a --set expression, or a --set-string one when String.
+// Set is a --set expression, or a --set-string one when String: the wire form of packages.Set. They
+// are two types because the API does not depend on the package engine.
 type Set struct {
 	Expr   string `json:"expr"`
 	String bool   `json:"string,omitempty"`
@@ -100,7 +103,7 @@ type UpgradeRequest struct {
 	// Install installs the release if it does not exist.
 	Install bool `json:"install,omitempty"`
 	// Strategy overrides the workloads' updateStrategy (recreate or replace); empty uses the spec.
-	Strategy string `json:"strategy,omitempty"`
+	Strategy resource.Strategy `json:"strategy,omitempty"`
 }
 
 // RollbackRequest re-applies an earlier revision as a new revision.
@@ -110,7 +113,7 @@ type RollbackRequest struct {
 	// Revision 0 selects the last deployed revision before the current state.
 	Revision int `json:"revision,omitempty"`
 	// Strategy overrides the workloads' updateStrategy; empty uses the spec.
-	Strategy string `json:"strategy,omitempty"`
+	Strategy resource.Strategy `json:"strategy,omitempty"`
 }
 
 // UninstallRequest removes a release's runtime objects.
@@ -182,10 +185,10 @@ type VolumeResult struct {
 
 // ResourceStatus compares one applied resource with what the runtime reports.
 type ResourceStatus struct {
-	Kind        string `json:"kind"`
-	Name        string `json:"name"`
-	RuntimeName string `json:"runtimeName"`
-	Revision    int    `json:"revision"`
+	Kind        resource.Kind `json:"kind"`
+	Name        string        `json:"name"`
+	RuntimeName string        `json:"runtimeName"`
+	Revision    int           `json:"revision"`
 	// Desired is "applied", or "failed" when the last attempt to apply it failed.
 	Desired DesiredState `json:"desired"`
 	// Actual is the runtime state: running/healthy, exited, present or missing.
@@ -238,7 +241,7 @@ func (s ResourceStatus) Healthy() bool {
 // Healthy reports whether the release is deployed, no operation on it was interrupted, and every
 // resource is healthy. karga status exits 6 when it is not.
 func (r *StatusReport) Healthy() bool {
-	if r.Release.Status != StatusDeployed || r.Interrupted != "" {
+	if r.Release.Status != ReleaseDeployed || r.Interrupted != "" {
 		return false
 	}
 	for _, x := range r.Resources {
@@ -319,13 +322,13 @@ type ListenerOptions struct {
 
 // GatewaySettings are the gateway's settings in force and, per listener, the services using it.
 type GatewaySettings struct {
-	Settings Settings            `json:"settings"`
-	Users    map[string][]string `json:"users"`
+	Config GatewayConfig       `json:"settings"`
+	Users  map[string][]string `json:"users"`
 }
 
-// Settings are the host administrator's gateway: where it listens and on which listeners. They
+// GatewayConfig are the host administrator's gateway: where it listens and on which listeners. They
 // outlive the gateway container. Packages cannot change them.
-type Settings struct {
+type GatewayConfig struct {
 	// Listen are the host addresses every listener binds (default 127.0.0.1: nothing is reachable
 	// from other machines until the administrator says so).
 	Listen    []string   `json:"listen,omitempty"`
@@ -333,8 +336,8 @@ type Settings struct {
 	AccessLog bool       `json:"accessLog"`
 }
 
-// State is the health part of `karga gateway status`.
-type State struct {
+// GatewayState is the health part of `karga gateway status`.
+type GatewayState struct {
 	// Container is the gateway container's state, or "missing" when no release needs it.
 	Container string   `json:"container"`
 	Ready     bool     `json:"ready"`

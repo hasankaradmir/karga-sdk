@@ -5,6 +5,24 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+### Changed (Go API, breaking; the wire and API 6.0 are unchanged)
+- Release status constants are named like their siblings (`RevisionX`, `OperationX`): `StatusPending`
+  … `StatusUnreadable` are now `ReleasePending` … `ReleaseUnreadable`.
+- `api.State` is `GatewayState`, `api.Settings` is `GatewayConfig`, and `GatewaySettings.Settings`
+  is `GatewaySettings.Config` (JSON `settings` as before).
+- `resource.Kind` and `resource.Strategy` name the kind and update strategy wherever the SDK uses
+  them (`Resource.Kind`, `Spec.Kind()`, the `Kind` of plans, steps, events and statuses, request
+  `Strategy` fields). Both are defined types: a kind no longer passes for a name, and switches
+  over them are checked for missing cases.
+- `api.Phase` is the type of `Event.Phase` and the `PhaseX` constants.
+- `api.ValidateStrategy` is `resource.ValidateStrategy`, next to the strategies.
+- `resource.RestartPolicies` and `resource.Protocols` are functions returning a new slice: a caller
+  can no longer change the sets the validation uses.
+
+### Added
+- `packages.AnyKey`: the secret path element that matches every key or index (it was documented as
+  the internal `values.Any`).
+
 ### Removed
 - **API 5.0 (breaking):** the gateway settings change through documents only (`DiffGateway`,
   `ApplyGateway`). `SetGatewayAccessLog`, `SetGatewayListen`, `AddGatewayListener`,

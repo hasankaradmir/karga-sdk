@@ -11,7 +11,7 @@ type NetworkSpec struct {
 }
 
 // Kind implements Spec.
-func (*NetworkSpec) Kind() string { return KindNetwork }
+func (*NetworkSpec) Kind() Kind { return KindNetwork }
 
 func (s *NetworkSpec) setDefaults() {
 	if s.Driver == "" {
