@@ -5,6 +5,11 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+### Changed (names)
+- **karga-server is now karga-agent** (repository, binary, systemd unit): the client's messages name
+  it (`karga-agent is not running ... systemctl start karga-agent`, `upgrade karga-agent`), and the
+  docs link github.com/hasankaradmir/karga-agent. The wire and API 6.0 do not change.
+
 ### Changed (Go API, breaking; the wire and API 6.0 are unchanged)
 - Release status constants are named like their siblings (`RevisionX`, `OperationX`): `StatusPending`
   … `StatusUnreadable` are now `ReleasePending` … `ReleaseUnreadable`.

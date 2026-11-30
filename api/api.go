@@ -1,4 +1,4 @@
-// Package api carries karga's release operations between the karga CLI and karga-server over HTTP
+// Package api carries karga's release operations between the karga CLI and karga-agent over HTTP
 // on a local unix socket. The server owns the state and the runtime; the CLI holds none of it.
 package api
 
@@ -12,7 +12,7 @@ import (
 	"github.com/hasankaradmir/karga-sdk/resource"
 )
 
-// Backend is what the CLI asks of karga-server: the server implements it, Client calls it over the
+// Backend is what the CLI asks of karga-agent: the server implements it, Client calls it over the
 // socket. It is the sum of the smaller interfaces below; code that needs only some of it takes the
 // one it uses. progress, if not nil, receives what a deployment is doing as it happens.
 type Backend interface {
@@ -85,13 +85,13 @@ type Remote interface {
 	Version(ctx context.Context) (ServerVersion, error)
 }
 
-// DefaultSocket is where karga-server listens unless --socket or KARGA_SOCKET say otherwise.
+// DefaultSocket is where karga-agent listens unless --socket or KARGA_SOCKET say otherwise.
 const DefaultSocket = "/run/karga/karga.sock"
 
 // deployLine is the client's view of a deploy response's lines.
 type deployLine = wire.DeployLine[Event, Result, VolumeResult]
 
-// The API version is Major.Minor. A karga CLI and a karga-server work together when their Major is
+// The API version is Major.Minor. A karga CLI and a karga-agent work together when their Major is
 // the same, whatever their release versions. A minor version only adds: new endpoints, and new
 // request fields whose zero value keeps the old behaviour. A newer client still works with an older
 // server of the same Major; what the server lacks fails with a message to upgrade it.
@@ -103,7 +103,7 @@ const (
 // Version is the API version this package speaks: Major.Minor.
 const Version = "6.0"
 
-// ServerVersion is what karga-server reports about itself.
+// ServerVersion is what karga-agent reports about itself.
 type ServerVersion struct {
 	Version string `json:"version"`
 	// API is the server's API version, Major.Minor.

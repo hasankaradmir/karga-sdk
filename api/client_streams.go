@@ -55,7 +55,7 @@ func (c *Client) BackupVolume(ctx context.Context, req VolumeBackupRequest, w io
 	if raw := trailer.Get(wire.TrailerResult); raw != "" {
 		res = new(VolumeResult)
 		if jerr := json.Unmarshal([]byte(raw), res); jerr != nil {
-			return nil, errors.Join(err, fmt.Errorf("karga-server: result: %w", jerr))
+			return nil, errors.Join(err, fmt.Errorf("karga-agent: result: %w", jerr))
 		}
 	}
 	return res, err

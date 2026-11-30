@@ -1,14 +1,14 @@
 # karga-sdk
 
 The Go module shared by the [karga CLI](https://github.com/hasankaradmir/karga-cli) and
-[karga-server](https://github.com/hasankaradmir/karga-server). It holds only what both sides must
+[karga-agent](https://github.com/hasankaradmir/karga-agent). It holds only what both sides must
 agree on:
 
 - **the wire contract**: the API types, error kinds and version, and both ends of the protocol;
 - **the package format**: what a package is and how it renders, so `karga template` and
   `karga lint` give the same result as an install, without a server.
 
-Behaviour and policy (state, runtime, plans, defaults) live in karga-server; presentation
+Behaviour and policy (state, runtime, plans, defaults) live in karga-agent; presentation
 (printing, prompts, the scaffold of `karga create`) lives in the CLI.
 
 ```console
@@ -18,7 +18,7 @@ go get github.com/hasankaradmir/karga-sdk
 | Package | What it holds |
 |---|---|
 | `api` | Request, result and view types (`Release`, `Revision`, `Operation`, `Plan`, `Event`, …), error kinds, the API version, the `Backend` interface (the sum of `Deployer`, `Reader`, `Streamer`, `Reconciler` and `GatewayAdmin`), and the unix socket `Client` |
-| `api/server` | The HTTP handler that serves a `Backend` (`server.New`), for karga-server; a client does not import it |
+| `api/server` | The HTTP handler that serves a `Backend` (`server.New`), for karga-agent; a client does not import it |
 | `api/apitest` | Serves a `Backend` on a socket for tests of clients |
 | `packages` | The package engine: `Load`, `Lint`, `Render`, `Digest`; package metadata (`Package.yaml`); masking of secret values (`Manifest.Redact`, `RedactedDocuments`) |
 | `resource` | The resource kinds a package renders (Workload, Service, Volume, Network, Config, Secret), their decoding and validation, `DefaultCaps` |
@@ -49,7 +49,7 @@ writeOnly values as `<redacted>`. A package
 directory is read without `.git` and without the paths its `.kargaignore` lists; it may hold at
 most 10000 files and 32 MiB.
 
-## Talking to karga-server
+## Talking to karga-agent
 
 ```go
 c := api.NewClient("", api.FromEnv(), api.WithTimeout(30*time.Second)) // $KARGA_SOCKET or /run/karga/karga.sock
@@ -60,7 +60,7 @@ res, err := c.Upgrade(ctx, api.UpgradeRequest{Name: "cache", Package: "./redis",
 if errors.Is(err, api.ErrNotFound) { ... }
 ```
 
-`Client` implements `api.Remote` (`api.Backend` and `Version`); karga-server implements
+`Client` implements `api.Remote` (`api.Backend` and `Version`); karga-agent implements
 `api.Backend`. Code that needs only part of it takes the smaller interface it uses. Every endpoint
 has its own request type (`api.ReleaseRequest`, `api.DiffRequest`, …) with a `Validate` method; the
 server checks each request before it reaches the backend (release names are DNS labels that do not
@@ -86,7 +86,7 @@ says what each version may change.
 make test lint
 ```
 
-Changes to the API or the package format are made here first; karga-server and the CLI then
+Changes to the API or the package format are made here first; karga-agent and the CLI then
 require the new version. Changing `api.Major` breaks every client of an older server.
 
 ## License

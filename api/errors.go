@@ -15,9 +15,9 @@ var (
 	// ErrNotReady is returned when an operation did its work but the workloads it started again did
 	// not get ready: a volume backup's file is complete, a restore's files are in place.
 	ErrNotReady = errors.New("not ready")
-	// ErrUnavailable is returned when karga-server cannot reach its container runtime (Docker).
+	// ErrUnavailable is returned when karga-agent cannot reach its container runtime (Docker).
 	ErrUnavailable = errors.New("runtime unavailable")
-	// ErrPermission is returned when the runtime refused karga-server (the Docker socket's
+	// ErrPermission is returned when the runtime refused karga-agent (the Docker socket's
 	// permissions, a rootless daemon).
 	ErrPermission = errors.New("permission denied")
 )
@@ -29,7 +29,7 @@ type Reason string
 const (
 	// ReasonLocked: another operation works on the release; wait for it (karga events).
 	ReasonLocked Reason = "locked"
-	// ReasonInterrupted: an operation an earlier karga-server left waits to be resumed; --force
+	// ReasonInterrupted: an operation an earlier karga-agent left waits to be resumed; --force
 	// takes it over.
 	ReasonInterrupted Reason = "interrupted"
 	// ReasonExists: the release exists already (install); upgrade it or pick another name.
@@ -40,7 +40,7 @@ const (
 	ReasonNeedsConfirmation Reason = "needs-confirmation"
 )
 
-// Error is an error karga-server reported. errors.Is finds its Kind (ErrNotFound, ErrConflict, ...;
+// Error is an error karga-agent reported. errors.Is finds its Kind (ErrNotFound, ErrConflict, ...;
 // nil for a code this client does not know, kept in Code); errors.As gives the Reason.
 type Error struct {
 	Kind    error
@@ -80,13 +80,13 @@ func (r reasoned) Unwrap() error { return r.error }
 // Errors of the client itself.
 var (
 	// ErrNotRunning is returned when nothing listens on the socket.
-	ErrNotRunning = errors.New("karga-server is not running")
+	ErrNotRunning = errors.New("karga-agent is not running")
 	// ErrDetached is returned when the caller stopped waiting for an operation the server had
-	// already received: it goes on in karga-server, and its events show how it ends.
-	ErrDetached = errors.New("stopped waiting; the operation goes on in karga-server")
-	// ErrDisconnected is returned when the server went away during an operation; karga-server
+	// already received: it goes on in karga-agent, and its events show how it ends.
+	ErrDetached = errors.New("stopped waiting; the operation goes on in karga-agent")
+	// ErrDisconnected is returned when the server went away during an operation; karga-agent
 	// finishes it when it runs again.
-	ErrDisconnected = errors.New("karga-server closed the connection before the operation ended")
+	ErrDisconnected = errors.New("karga-agent closed the connection before the operation ended")
 )
 
 var kinds = []struct {

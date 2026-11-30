@@ -12,7 +12,7 @@ import (
 )
 
 // A known path asked with another method gets 405 and the method to use; an unknown path keeps
-// "upgrade karga-server", for a client newer than the server.
+// "upgrade karga-agent", for a client newer than the server.
 func TestWrongMethodIsNotAnOldServer(t *testing.T) {
 	h := New(&execCtx{}, "dev", Options{})
 	ask := func(method, path string) (*httptest.ResponseRecorder, wire.ErrorResponse) {
@@ -29,7 +29,7 @@ func TestWrongMethodIsNotAnOldServer(t *testing.T) {
 		!strings.Contains(e.Error, "use POST for /v1/release/list") || strings.Contains(e.Error, "upgrade") {
 		t.Fatalf("GET /v1/list: %d %q %+v", w.Code, w.Header().Get("Allow"), e)
 	}
-	if _, e := ask(http.MethodPost, "/v1/no-such-thing"); !strings.Contains(e.Error, "does not know /v1/no-such-thing; upgrade karga-server") {
+	if _, e := ask(http.MethodPost, "/v1/no-such-thing"); !strings.Contains(e.Error, "does not know /v1/no-such-thing; upgrade karga-agent") {
 		t.Fatalf("unknown path: %+v", e)
 	}
 	// API 5 changes the gateway settings through documents only.

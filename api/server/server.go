@@ -1,4 +1,4 @@
-// Package server serves an api.Backend over HTTP, for api.Client: karga-server uses it, and so can
+// Package server serves an api.Backend over HTTP, for api.Client: karga-agent uses it, and so can
 // a test of a client (api/apitest). A client needs only package api.
 package server
 
@@ -121,7 +121,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(wire.ErrorResponse{Error: fmt.Sprintf("%s: use POST for %s", api.ErrInvalid, r.URL.Path), Code: code})
 			return
 		}
-		s.writeError(w, fmt.Errorf("%w: karga-server (API %s) does not know %s; upgrade karga-server", api.ErrIncompatible, api.Version, r.URL.Path))
+		s.writeError(w, fmt.Errorf("%w: karga-agent (API %s) does not know %s; upgrade karga-agent", api.ErrIncompatible, api.Version, r.URL.Path))
 		return
 	}
 	s.mux.ServeHTTP(w, r)
@@ -141,12 +141,12 @@ func (s *Server) knows(r *http.Request) bool {
 func apiMismatch(client string) error {
 	upgrade := "karga"
 	if n, _ := strconv.Atoi(strings.SplitN(client, ".", 2)[0]); n > api.Major {
-		upgrade = "karga-server"
+		upgrade = "karga-agent"
 	}
 	if client == "" {
 		client = "none"
 	}
-	return fmt.Errorf("%w: karga speaks API %s, karga-server API %s: upgrade %s", api.ErrIncompatible, client, api.Version, upgrade)
+	return fmt.Errorf("%w: karga speaks API %s, karga-agent API %s: upgrade %s", api.ErrIncompatible, client, api.Version, upgrade)
 }
 
 type clientKey struct{}
@@ -216,7 +216,7 @@ func (s *Server) decodeFrom(w http.ResponseWriter, body io.Reader, v any) bool {
 		return true
 	}
 	if strings.HasPrefix(err.Error(), "json: unknown field ") {
-		s.writeError(w, fmt.Errorf("%w: karga-server (API %s) does not know request field %s; upgrade karga-server",
+		s.writeError(w, fmt.Errorf("%w: karga-agent (API %s) does not know request field %s; upgrade karga-agent",
 			api.ErrIncompatible, api.Version, strings.TrimPrefix(err.Error(), "json: unknown field ")))
 		return false
 	}
