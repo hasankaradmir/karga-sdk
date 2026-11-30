@@ -383,8 +383,7 @@ func TestInvalidRequestsNeverReachTheBackend(t *testing.T) {
 }
 
 // required are the request fields every request carries; every other field is omitempty, so a
-// newer client that leaves a new field at its zero value still talks to an older server of the
-// same Major.
+// client that leaves a field at its zero value does not send it.
 var required = map[string]bool{"name": true, "release": true, "workload": true, "volume": true, "from": true, "cmd": true,
 	"values": true, "port": true, "protocol": true, "expr": true}
 

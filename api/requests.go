@@ -10,7 +10,7 @@ import (
 	"github.com/hasankaradmir/karga-sdk/resource"
 )
 
-// Every endpoint takes its own request type: a request carries only what its endpoint reads, so
+// Every request type carries only what its endpoints read, so
 // the server's check of unknown fields covers every endpoint. Validate checks what does not need
 // the server's state; the server calls it before anything else and answers ErrInvalid.
 
@@ -159,12 +159,12 @@ type GatewayGetRequest struct {
 // Validate checks the revision.
 func (r GatewayGetRequest) Validate() error { return nonNegative("revision", r.Revision) }
 
-// Validate checks the release name.
+// Validate checks the release name and the values.
 func (r InstallRequest) Validate() error {
 	return errors.Join(resource.ValidateReleaseName(r.Name), r.Values.Validate())
 }
 
-// Validate checks the release name and the strategy, and the confirmation.
+// Validate checks the release name, the strategy, the values and the confirmation.
 func (r UpgradeRequest) Validate() error {
 	return errors.Join(resource.ValidateReleaseName(r.Name), resource.ValidateStrategy(r.Strategy), r.Values.Validate(), confirmed(r.Risk(), r.Confirmed))
 }

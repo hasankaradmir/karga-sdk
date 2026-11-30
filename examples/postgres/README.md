@@ -9,6 +9,7 @@ karga template my-db examples/postgres --set database.password=change-me
 
 | Value | Default | Description |
 |-------|---------|-------------|
+| `image.tag` | `17` | PostgreSQL image tag |
 | `database.password` | — | **Required.** Superuser password |
 | `database.name` | `app` | Database created on first start |
 | `database.user` | `app` | Superuser name |
@@ -16,3 +17,5 @@ karga template my-db examples/postgres --set database.password=change-me
 | `service.port` | `5432` | Service port |
 | `service.listener` | — | Expose PostgreSQL on this tcp gateway listener (the host's administrator adds it) |
 | `storage.enabled` | `true` | Keep the data directory on a volume (retained on uninstall) |
+| `resources.memory` | `1Gi` | Memory limit |
+| `resources.cpu` | `1` | CPU limit |

@@ -14,7 +14,7 @@ linters:
       default-signifies-exhaustive: true # a default is a decision, not a gap
     depguard:
       rules:
-        # The SDK (wire contract, package format) is shared by the CLI and the server: it must not
+        # The SDK (wire contract, package format) is shared by the CLI and karga-agent: it must not
         # know either of them or the runtime.
         sdk:
           files:

@@ -13,7 +13,7 @@ The first tagged version: what the karga CLI and karga-agent share.
 - **The package format and engine** (`packages`): `Package.yaml` (`apiVersion karga.io/v1alpha1`,
   name, semantic version, runtime), values with a JSON Schema (`writeOnly` values are secrets),
   Go templates with karga's bounded Sprig functions, `Load`, `LoadArchive`, `Lint`, `Render`,
-  `Digest`, `.kargaignore`, and the masking of secret values in what renders. The Redis and
+  the content digest (`Package.Digest`), `.kargaignore`, and the masking of secret values in what renders. The Redis and
   Postgres examples.
 - **The resources a package renders** (`resource`): Workload, Service, Volume, Network, Config and
   Secret, their decoding and validation, update strategies and the default capabilities.

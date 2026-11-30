@@ -130,7 +130,7 @@ type UninstallRequest struct {
 }
 
 // LogsRequest selects containers to show logs of: the workloads of a release (all, or the named
-// ones), its proxy, or the host
+// ones), its proxy, or the host gateway.
 type LogsRequest struct {
 	Release   string   `json:"release,omitempty"`
 	Workloads []string `json:"workloads,omitempty"`
@@ -366,7 +366,7 @@ type GatewayPlan struct {
 }
 
 // GatewayRevision is one applied revision of the gateway settings: who applied it, and how
-// (Source: "apply", "edit", "rollback 3"; API 4 also wrote "listener add pg").
+// (Source: "apply", "edit", "rollback 3"; older agents also wrote "listener add pg").
 type GatewayRevision struct {
 	Revision int       `json:"revision"`
 	Time     time.Time `json:"time"`

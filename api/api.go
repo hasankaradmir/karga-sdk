@@ -1,5 +1,5 @@
 // Package api carries karga's release operations between the karga CLI and karga-agent over HTTP
-// on a local unix socket. The server owns the state and the runtime; the CLI holds none of it.
+// on a local unix socket. karga-agent owns the state and the runtime; the CLI holds none of it.
 package api
 
 import (

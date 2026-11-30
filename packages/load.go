@@ -1,4 +1,5 @@
-// Package packages implements package use cases: load, render and lint.
+// Package packages is karga's package engine: it loads a package (a directory or an archive),
+// lints it, renders it with values, and masks its secret values in what renders.
 package packages
 
 import (

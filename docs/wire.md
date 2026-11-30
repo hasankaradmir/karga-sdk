@@ -28,12 +28,12 @@ nothing else needs this page.
 | `/release/pause` | `Pause` | `ReleaseRequest` | `{}` |
 | `/release/resume` | `Resume` | `ReleaseRequest` | `{}` |
 | `/release/logs` | `Logs` | `LogsRequest` | the log lines; trailers |
-| `/release/exec` | `Exec` | `ExecRequest` fields; `Upgrade: karga-exec` | frames |
+| `/release/exec` | `Exec` | `{release, workload, cmd, tty, stdin, width, height}` (`stdin`: the client sends input); `Upgrade: karga-exec` | frames |
 | `/volume/backup` | `BackupVolume` | `VolumeBackupRequest` | the backup (.tar.gz); trailers |
 | `/volume/restore` | `RestoreVolume` | query: the request; body: the backup | lines |
 | `/volume/undo-restore` | `UndoRestoreVolume` | `VolumeUndoRestoreRequest` | lines |
 | `/gateway/routes` | `ListGatewayRoutes` | `{}` | `[]Exposed` |
-| `/gateway/health` | `GetGatewayHealth` | `{}` | `State` |
+| `/gateway/health` | `GetGatewayHealth` | `{}` | `GatewayState` |
 | `/gateway/settings` | `GetGatewaySettings` | `{}` | `GatewaySettings` |
 | `/gateway/diff` | `DiffGateway` | `GatewayDocument` | `GatewayPlan` |
 | `/gateway/apply` | `ApplyGateway` | `GatewayApplyRequest` | `GatewayRevision` |
@@ -42,6 +42,8 @@ nothing else needs this page.
 
 A field the server does not know, or a path, is refused as `incompatible` ("build
 karga and karga-agent with the same karga-sdk"); a client ignores answer fields it does not know.
+A known path called with another method than `POST` is `405` with `Allow: POST` and the code
+`invalid`.
 
 ## Answers
 
@@ -54,8 +56,9 @@ karga and karga-agent with the same karga-sdk"); a client ignores answer fields 
 - **Trailers** of a streamed body: `X-Karga-Error`, `X-Karga-Error-Code`, `X-Karga-Error-Reason`
   when it failed after it started; `X-Karga-Result` (JSON) for a backup.
 - **Frames** (exec, after `101 Switching Protocols`): a type byte, a 4-byte big-endian length, the
-  payload: stdin, end of stdin, resize (width, height) from the client; stdout, stderr, the exit
-  code or an error from the server.
+  payload. From the client: `0` stdin, `1` end of stdin, `2` resize (width and height, a big-endian
+  uint32 each). From the server: `3` stdout, `4` stderr, `5` the exit code in decimal, `6` an error
+  as `{"error", "code", "reason"}`; `5` and `6` are the last frame.
 
 ## Errors
 

@@ -61,7 +61,7 @@ type Document struct {
 // Manifest is the result of rendering a package.
 type Manifest struct {
 	Package Metadata
-	// Overrides are the user-supplied values (BaseOverrides, -f, --set, --set-string); Values is the
+	// Overrides are the user-supplied values (Base, -f, --set, --set-string); Values is the
 	// result of merging them onto the package defaults.
 	Overrides map[string]any
 	Values    map[string]any

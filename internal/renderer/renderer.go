@@ -15,7 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Limits that keep an untrusted package from exhausting the server that renders it.
+// Limits that keep an untrusted package from exhausting karga-agent, which renders it.
 const (
 	// maxIncludeDepth stops runaway recursion through include and tpl, e.g. a template that includes itself.
 	maxIncludeDepth = 100
