@@ -5,8 +5,6 @@ package api
 import (
 	"context"
 	"io"
-	"strconv"
-	"strings"
 
 	"github.com/hasankaradmir/karga-sdk/internal/wire"
 	"github.com/hasankaradmir/karga-sdk/resource"
@@ -79,39 +77,8 @@ type GatewayAdmin interface {
 	ListGatewayHistory(ctx context.Context) ([]GatewayRevision, error)
 }
 
-// Remote is a Backend reached over the socket: it also knows the server's version.
-type Remote interface {
-	Backend
-	Version(ctx context.Context) (ServerVersion, error)
-}
-
 // DefaultSocket is where karga-agent listens unless --socket or KARGA_SOCKET say otherwise.
 const DefaultSocket = "/run/karga/karga.sock"
 
 // deployLine is the client's view of a deploy response's lines.
 type deployLine = wire.DeployLine[Event, Result, VolumeResult]
-
-// The API version is Major.Minor. A karga CLI and a karga-agent work together when their Major is
-// the same, whatever their release versions. A minor version only adds: new endpoints, and new
-// request fields whose zero value keeps the old behaviour. A newer client still works with an older
-// server of the same Major; what the server lacks fails with a message to upgrade it.
-const (
-	Major = 6
-	Minor = 0
-)
-
-// Version is the API version this package speaks: Major.Minor.
-const Version = "6.0"
-
-// ServerVersion is what karga-agent reports about itself.
-type ServerVersion struct {
-	Version string `json:"version"`
-	// API is the server's API version, Major.Minor.
-	API string `json:"api"`
-}
-
-// Compatible reports whether a client speaking API version client works with this server.
-func Compatible(client string) bool {
-	major, _, _ := strings.Cut(client, ".")
-	return major == strconv.Itoa(Major)
-}

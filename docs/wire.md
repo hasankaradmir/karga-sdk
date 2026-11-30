@@ -1,48 +1,47 @@
-# The wire protocol (API 6.0)
+# The wire protocol
 
 karga-agent serves HTTP/1.1 on a unix socket (`/run/karga/karga.sock` by default). Every request is
-a `POST`, carries `Karga-Api: <Major>.<Minor>` and a JSON body (an install's or upgrade's is
-`multipart/form-data`). A client and a server work together when their Major is the same;
-[COMPATIBILITY.md](../COMPATIBILITY.md) says what a Minor may add. Package `api` is the Go client;
+a `POST` with a JSON body (an install's or upgrade's is `multipart/form-data`). The protocol has
+no version: a client and a server work together when they are built with the same karga-sdk
+([COMPATIBILITY.md](../COMPATIBILITY.md)). Package `api` is the Go client;
 nothing else needs this page.
 
 ## Endpoints
 
 | Path | Backend method | Request | Answer |
 |---|---|---|---|
-| `/v1/server/version` | `Version` | `{}` | `ServerVersion` (answers every API version) |
-| `/v1/release/install` | `Install` | multipart: `request` = `{"request": InstallRequest}`, `package` = the .tgz | lines |
-| `/v1/release/upgrade` | `Upgrade` | multipart, as install | lines |
-| `/v1/release/rollback` | `Rollback` | `{"request": RollbackRequest}` | lines |
-| `/v1/release/uninstall` | `Uninstall` | `UninstallRequest` | `Result` |
-| `/v1/release/list` | `List` | `{}` | `[]Release` |
-| `/v1/release/history` | `History` | `ReleaseRequest` | `[]Revision` |
-| `/v1/release/values` | `Values` | `ValuesRequest` | values (an object) |
-| `/v1/release/notes` | `Notes` | `RevisionRequest` | a string |
-| `/v1/release/manifest` | `Manifest` | `RevisionRequest` | resource documents |
-| `/v1/release/status` | `Status` | `ReleaseRequest` | `StatusReport` |
-| `/v1/release/diff` | `Diff` | `DiffRequest` | `RevisionDiff` |
-| `/v1/release/resources` | `Resources` | `ReleaseRequest` | `[]AppliedResource` |
-| `/v1/release/events` | `Events` | `EventsRequest` | `[]Operation`, newest first |
-| `/v1/release/events/watch` | `WatchEvents` | `EventsRequest` | event lines |
-| `/v1/release/reconcile` | `Reconcile` | `ReconcileRequest` | `ReconcileResult` |
-| `/v1/release/pause` | `Pause` | `ReleaseRequest` | `{}` |
-| `/v1/release/resume` | `Resume` | `ReleaseRequest` | `{}` |
-| `/v1/release/logs` | `Logs` | `LogsRequest` | the log lines; trailers |
-| `/v1/release/exec` | `Exec` | `ExecRequest` fields; `Upgrade: karga-exec` | frames |
-| `/v1/volume/backup` | `BackupVolume` | `VolumeBackupRequest` | the backup (.tar.gz); trailers |
-| `/v1/volume/restore` | `RestoreVolume` | query: the request; body: the backup | lines |
-| `/v1/volume/undo-restore` | `UndoRestoreVolume` | `VolumeUndoRestoreRequest` | lines |
-| `/v1/gateway/routes` | `ListGatewayRoutes` | `{}` | `[]Exposed` |
-| `/v1/gateway/health` | `GetGatewayHealth` | `{}` | `State` |
-| `/v1/gateway/settings` | `GetGatewaySettings` | `{}` | `GatewaySettings` |
-| `/v1/gateway/diff` | `DiffGateway` | `GatewayDocument` | `GatewayPlan` |
-| `/v1/gateway/apply` | `ApplyGateway` | `GatewayApplyRequest` | `GatewayRevision` |
-| `/v1/gateway/get` | `GetGateway` | `GatewayGetRequest` | `GatewayDocument` |
-| `/v1/gateway/history` | `ListGatewayHistory` | `{}` | `[]GatewayRevision` |
+| `/release/install` | `Install` | multipart: `request` = `{"request": InstallRequest}`, `package` = the .tgz | lines |
+| `/release/upgrade` | `Upgrade` | multipart, as install | lines |
+| `/release/rollback` | `Rollback` | `{"request": RollbackRequest}` | lines |
+| `/release/uninstall` | `Uninstall` | `UninstallRequest` | `Result` |
+| `/release/list` | `List` | `{}` | `[]Release` |
+| `/release/history` | `History` | `ReleaseRequest` | `[]Revision` |
+| `/release/values` | `Values` | `ValuesRequest` | values (an object) |
+| `/release/notes` | `Notes` | `RevisionRequest` | a string |
+| `/release/manifest` | `Manifest` | `RevisionRequest` | resource documents |
+| `/release/status` | `Status` | `ReleaseRequest` | `StatusReport` |
+| `/release/diff` | `Diff` | `DiffRequest` | `RevisionDiff` |
+| `/release/resources` | `Resources` | `ReleaseRequest` | `[]AppliedResource` |
+| `/release/events` | `Events` | `EventsRequest` | `[]Operation`, newest first |
+| `/release/events/watch` | `WatchEvents` | `EventsRequest` | event lines |
+| `/release/reconcile` | `Reconcile` | `ReconcileRequest` | `ReconcileResult` |
+| `/release/pause` | `Pause` | `ReleaseRequest` | `{}` |
+| `/release/resume` | `Resume` | `ReleaseRequest` | `{}` |
+| `/release/logs` | `Logs` | `LogsRequest` | the log lines; trailers |
+| `/release/exec` | `Exec` | `ExecRequest` fields; `Upgrade: karga-exec` | frames |
+| `/volume/backup` | `BackupVolume` | `VolumeBackupRequest` | the backup (.tar.gz); trailers |
+| `/volume/restore` | `RestoreVolume` | query: the request; body: the backup | lines |
+| `/volume/undo-restore` | `UndoRestoreVolume` | `VolumeUndoRestoreRequest` | lines |
+| `/gateway/routes` | `ListGatewayRoutes` | `{}` | `[]Exposed` |
+| `/gateway/health` | `GetGatewayHealth` | `{}` | `State` |
+| `/gateway/settings` | `GetGatewaySettings` | `{}` | `GatewaySettings` |
+| `/gateway/diff` | `DiffGateway` | `GatewayDocument` | `GatewayPlan` |
+| `/gateway/apply` | `ApplyGateway` | `GatewayApplyRequest` | `GatewayRevision` |
+| `/gateway/get` | `GetGateway` | `GatewayGetRequest` | `GatewayDocument` |
+| `/gateway/history` | `ListGatewayHistory` | `{}` | `[]GatewayRevision` |
 
-A field the server does not know, or a path, is refused as `incompatible` ("upgrade
-karga-agent"); a client ignores answer fields it does not know.
+A field the server does not know, or a path, is refused as `incompatible` ("build
+karga and karga-agent with the same karga-sdk"); a client ignores answer fields it does not know.
 
 ## Answers
 

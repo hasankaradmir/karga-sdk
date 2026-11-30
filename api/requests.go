@@ -64,7 +64,7 @@ func (r DiffRequest) Validate() error {
 
 // ReconcileRequest asks for a repair of a release now. Force also repairs what karga gave up on.
 // EmptyVolumes creates the release's Volumes that are missing in the runtime, empty: a repair does
-// not on its own, as their files are gone (API 4.1).
+// not on its own, as their files are gone.
 type ReconcileRequest struct {
 	Name         string `json:"name"`
 	Force        bool   `json:"force,omitempty"`
@@ -137,7 +137,7 @@ func (d GatewayDocument) Validate() error {
 
 // GatewayApplyRequest applies a gateway document. Source says what it comes from for the history
 // ("apply" if empty, "rollback 3"). The server refuses a plan whose Risk is not Confirmed, and,
-// when ExpectRevision is set (API 4.2), settings no longer at that revision (ErrConflict): the
+// when ExpectRevision is set, settings no longer at that revision (ErrConflict): the
 // plan the user agreed to was made against it.
 type GatewayApplyRequest struct {
 	GatewayDocument

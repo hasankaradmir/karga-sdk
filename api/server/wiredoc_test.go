@@ -17,8 +17,8 @@ func TestWireDocListsTheEndpoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	served := paths(regexp.MustCompile(`HandleFunc\("POST (/v1/[a-z/-]+)"`), src)
-	listed := paths(regexp.MustCompile("(?m)^\\| `(/v1/[a-z/-]+)`"), doc)
+	served := paths(regexp.MustCompile(`HandleFunc\("POST (/[a-z/-]+)"`), src)
+	listed := paths(regexp.MustCompile("(?m)^\\| `(/[a-z/-]+)`"), doc)
 	if !slices.Equal(served, listed) {
 		t.Fatalf("served %v\nlisted in docs/wire.md %v", served, listed)
 	}
