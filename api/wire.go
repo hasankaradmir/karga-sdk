@@ -196,9 +196,9 @@ func (p Plan) HasChanges() bool {
 // Label returns the strategy shown next to a change, e.g. "replace" or "recreate: mounts volume x read-write".
 func (c Change) Label() string {
 	if c.StrategyReason != "" {
-		return c.Strategy + ": " + c.StrategyReason
+		return string(c.Strategy) + ": " + c.StrategyReason
 	}
-	return c.Strategy
+	return string(c.Strategy)
 }
 
 // Phase is a step of an Event's progress.

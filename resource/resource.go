@@ -15,9 +15,8 @@ import (
 // APIVersion is the only resource apiVersion accepted.
 const APIVersion = "karga.io/v1alpha1"
 
-// Kind is the kind of a resource. It is an alias: karga-server keeps kinds as plain strings below
-// the SDK, and a defined type would make every one of them a conversion.
-type Kind = string
+// Kind is the kind of a resource.
+type Kind string
 
 // Resource kinds.
 const (
@@ -113,7 +112,7 @@ func movedField(spec json.RawMessage) string {
 func kinds() string {
 	ks := make([]string, 0, len(newSpec))
 	for k := range newSpec {
-		ks = append(ks, k)
+		ks = append(ks, string(k))
 	}
 	sort.Strings(ks)
 	return strings.Join(ks, ", ")

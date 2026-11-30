@@ -28,7 +28,7 @@ func renderDemo(t *testing.T, opts Options) (*Manifest, error) {
 func kinds(m *Manifest) []string {
 	var out []string
 	for _, d := range m.Documents {
-		out = append(out, d.Resource.Kind+"/"+d.Resource.Metadata.Name)
+		out = append(out, string(d.Resource.Kind)+"/"+d.Resource.Metadata.Name)
 	}
 	return out
 }
