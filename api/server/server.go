@@ -12,8 +12,6 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -35,7 +33,8 @@ type Options struct {
 	// MaxRequest bounds request bodies other than volume restores (default 64 MiB: a package archive
 	// is the largest).
 	MaxRequest int64
-	// TempDir holds uploaded packages and volume backups while they are used (default os.TempDir()).
+	// TempDir holds uploaded volume backups while they are used (default os.TempDir()). Packages are
+	// read into memory (at most MaxRequest).
 	TempDir string
 	// MaxRestore bounds an uploaded volume backup (default 16 GiB).
 	MaxRestore int64
@@ -65,15 +64,15 @@ func New(b api.Backend, version string, opts Options) *Server {
 	s.mux.HandleFunc("POST /v1/server/version", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, api.ServerVersion{Version: s.version, API: api.Version})
 	})
-	s.mux.HandleFunc("POST /v1/release/install", deploy(s, func(ctx context.Context, req api.InstallRequest, pkg string, progress func(api.Event)) (*api.Result, error) {
-		req.Package = pkg
+	s.mux.HandleFunc("POST /v1/release/install", deploy(s, func(ctx context.Context, req api.InstallRequest, pkg []byte, progress func(api.Event)) (*api.Result, error) {
+		req.Archive = pkg
 		return b.Install(ctx, req, progress)
 	}))
-	s.mux.HandleFunc("POST /v1/release/upgrade", deploy(s, func(ctx context.Context, req api.UpgradeRequest, pkg string, progress func(api.Event)) (*api.Result, error) {
-		req.Package = pkg
+	s.mux.HandleFunc("POST /v1/release/upgrade", deploy(s, func(ctx context.Context, req api.UpgradeRequest, pkg []byte, progress func(api.Event)) (*api.Result, error) {
+		req.Archive = pkg
 		return b.Upgrade(ctx, req, progress)
 	}))
-	s.mux.HandleFunc("POST /v1/release/rollback", deploy(s, func(ctx context.Context, req api.RollbackRequest, _ string, progress func(api.Event)) (*api.Result, error) {
+	s.mux.HandleFunc("POST /v1/release/rollback", deploy(s, func(ctx context.Context, req api.RollbackRequest, _ []byte, progress func(api.Event)) (*api.Result, error) {
 		return b.Rollback(ctx, req, progress)
 	}))
 	s.mux.HandleFunc("POST /v1/release/uninstall", mutation(s, b.Uninstall))
@@ -260,19 +259,12 @@ func (s *Server) writeError(w http.ResponseWriter, err error) {
 type deployLine = wire.DeployLine[api.Event, api.Result, api.VolumeResult]
 
 // deploy serves an install, upgrade or rollback, streaming progress events as JSON lines.
-func deploy[Req any](s *Server, fn func(ctx context.Context, req Req, pkg string, progress func(api.Event)) (*api.Result, error)) http.HandlerFunc {
+func deploy[Req any](s *Server, fn func(ctx context.Context, req Req, pkg []byte, progress func(api.Event)) (*api.Result, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req wire.DeployRequest[Req]
-		var pkgPath string
+		var pkg []byte
 		if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt == "multipart/form-data" {
-			dir, err := os.MkdirTemp(s.opts.TempDir, "karga-package-")
-			if err != nil {
-				s.writeError(w, err)
-				return
-			}
-			defer func() { _ = os.RemoveAll(dir) }()
-			pkgPath = filepath.Join(dir, "package.tgz")
-			if !s.decodeWithPackage(w, r, &req, pkgPath) {
+			if pkg = s.decodeWithPackage(w, r, &req); pkg == nil {
 				return
 			}
 		} else if !s.decode(w, r, &req) {
@@ -283,7 +275,7 @@ func deploy[Req any](s *Server, fn func(ctx context.Context, req Req, pkg string
 			return
 		}
 		s.progressed(w, r, func(ctx context.Context, progress func(api.Event)) (deployLine, error) {
-			res, err := fn(ctx, req.Request, pkgPath, progress)
+			res, err := fn(ctx, req.Request, pkg, progress)
 			return deployLine{Result: res}, err
 		})
 	}
@@ -316,8 +308,9 @@ func (s *Server) watchEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 // decodeWithPackage reads a multipart deploy request: its "request" part into req, then its
-// "package" part, the package archive, into the file pkg.
-func (s *Server) decodeWithPackage(w http.ResponseWriter, r *http.Request, req any, pkg string) bool {
+// "package" part, the package archive, which it returns. It returns nil when it answered an error.
+func (s *Server) decodeWithPackage(w http.ResponseWriter, r *http.Request, req any) []byte {
+	var pkg []byte
 	mr, err := r.MultipartReader()
 	if err == nil {
 		var p *multipart.Part
@@ -326,37 +319,30 @@ func (s *Server) decodeWithPackage(w http.ResponseWriter, r *http.Request, req a
 		}
 		if err == nil {
 			if !s.decodeFrom(w, p, req) {
-				return false
+				return nil
 			}
 			if p, err = mr.NextPart(); err == nil && p.FormName() != "package" {
 				err = fmt.Errorf("the second part is %q, not package", p.FormName())
 			}
 		}
 		if err == nil {
-			err = saveLimited(p, pkg, s.opts.MaxRequest)
+			pkg, err = readLimited(p, s.opts.MaxRequest)
 		}
 	}
 	if err != nil {
 		s.writeError(w, fmt.Errorf("%w: %w", api.ErrInvalid, err))
-		return false
+		return nil
 	}
-	return true
+	return pkg
 }
 
-// saveLimited writes r to the new file path, refusing more than max bytes.
-func saveLimited(r io.Reader, path string, max int64) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	n, err := io.Copy(f, io.LimitReader(r, max+1))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil && n > max {
+// readLimited reads r, refusing more than max bytes.
+func readLimited(r io.Reader, max int64) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r, max+1))
+	if err == nil && int64(len(b)) > max {
 		err = fmt.Errorf("package larger than %d bytes", max)
 	}
-	return err
+	return b, err
 }
 
 // progressed streams an operation's progress events as JSON lines, then its outcome. The operation

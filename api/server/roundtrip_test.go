@@ -36,12 +36,18 @@ func (r *recorder) rec(name string, req any) error {
 }
 
 func (r *recorder) Install(_ context.Context, req api.InstallRequest, p func(api.Event)) (*api.Result, error) {
-	req.Package = "" // a temporary path on the server
+	if !gzipped(req.Archive) {
+		return nil, errors.New("no package archive")
+	}
+	req.Package, req.Archive = "", nil // the client's path; the content, in memory
 	p(api.Event{Kind: "Workload", Name: "web"})
 	return &api.Result{Release: req.Name, Revision: 1}, r.rec("Install", req)
 }
 func (r *recorder) Upgrade(_ context.Context, req api.UpgradeRequest, _ func(api.Event)) (*api.Result, error) {
-	req.Package = ""
+	if !gzipped(req.Archive) {
+		return nil, errors.New("no package archive")
+	}
+	req.Package, req.Archive = "", nil
 	return &api.Result{Release: req.Name, Revision: 2}, r.rec("Upgrade", req)
 }
 func (r *recorder) Rollback(_ context.Context, req api.RollbackRequest, _ func(api.Event)) (*api.Result, error) {
@@ -142,6 +148,9 @@ func (r *recorder) ListGatewayHistory(context.Context) ([]api.GatewayRevision, e
 }
 
 var _ api.Backend = (*recorder)(nil)
+
+// gzipped reports whether b starts as a gzip stream does: the package the client packed.
+func gzipped(b []byte) bool { return len(b) > 2 && b[0] == 0x1f && b[1] == 0x8b }
 
 const demoPkg = "../../packages/testdata/demo"
 

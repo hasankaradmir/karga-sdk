@@ -10,6 +10,13 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   … `StatusUnreadable` are now `ReleasePending` … `ReleaseUnreadable`.
 - `api.State` is `GatewayState`, `api.Settings` is `GatewayConfig`, and `GatewaySettings.Settings`
   is `GatewaySettings.Config` (JSON `settings` as before).
+- `api/server` reads a deploy's package archive into memory (at most `MaxRequest`) and hands it to
+  the backend as `InstallRequest.Archive` / `UpgradeRequest.Archive`; it no longer writes it to
+  `TempDir` (still used for volume restores), so a full disk does not stop a deploy.
+
+### Added
+- `packages.LoadArchive(io.Reader)`: a package from a .tgz in memory, with the same digest as from
+  its directory.
 - `resource.Kind` and `resource.Strategy` name the kind and update strategy wherever the SDK uses
   them (`Resource.Kind`, `Spec.Kind()`, the `Kind` of plans, steps, events and statuses, request
   `Strategy` fields). Both are defined types: a kind no longer passes for a name, and switches

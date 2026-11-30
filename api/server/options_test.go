@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -56,5 +57,14 @@ func TestPackagePartIsBounded(t *testing.T) {
 	_, err := api.NewClient(sock).Install(context.Background(), api.InstallRequest{Name: "shop", Package: demoPkg}, nil)
 	if !errors.Is(err, api.ErrInvalid) || !strings.Contains(err.Error(), "package larger than 64 bytes") || len(b.calls) != 0 {
 		t.Fatalf("got %v, calls %v", err, b.calls)
+	}
+}
+
+// A package is read in memory: a deploy needs no temporary directory (a full disk does not stop it).
+func TestPackageNeedsNoTempDir(t *testing.T) {
+	b := &recorder{}
+	sock := testsock.Serve(t, New(b, "dev", Options{TempDir: filepath.Join(t.TempDir(), "missing")}))
+	if _, err := api.NewClient(sock).Install(context.Background(), api.InstallRequest{Name: "shop", Package: demoPkg}, nil); err != nil {
+		t.Fatal(err)
 	}
 }
