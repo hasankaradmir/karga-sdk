@@ -44,7 +44,7 @@ jobs:
           # The newest Go: what a build would use, and what can build the last release.
           go-version: stable
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
-  # What a change breaks for the SDK's users, against the latest release (informational below v1).
+  # What a change breaks for the SDK's users, against the last tag (informational below v1).
   api-compat:
     runs-on: ubuntu-latest
     steps:
