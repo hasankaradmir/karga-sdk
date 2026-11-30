@@ -375,10 +375,10 @@ type GatewayRevision struct {
 // "listener", "listen" or "accessLog"; Action "add", "remove" or "change"; Fields say what
 // changes ("timeout: 30s -> 60s").
 type GatewayChange struct {
-	Kind   resource.Kind `json:"kind"`
-	Name   string        `json:"name,omitempty"`
-	Action string        `json:"action"`
-	Fields []string      `json:"fields,omitempty"`
+	Kind   string   `json:"kind"`
+	Name   string   `json:"name,omitempty"`
+	Action string   `json:"action"`
+	Fields []string `json:"fields,omitempty"`
 }
 
 // Exposed is one line of `karga gateway status`: a service port served on a listener.

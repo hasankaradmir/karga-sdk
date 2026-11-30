@@ -53,8 +53,8 @@ type EnvFrom struct {
 	Key    string `json:"key"`
 }
 
-// Strategy is how an upgrade replaces a workload's container. It is an alias, as Kind is.
-type Strategy = string
+// Strategy is how an upgrade replaces a workload's container.
+type Strategy string
 
 // Update strategies.
 const (

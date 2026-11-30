@@ -12,7 +12,8 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   is `GatewaySettings.Config` (JSON `settings` as before).
 - `resource.Kind` and `resource.Strategy` name the kind and update strategy wherever the SDK uses
   them (`Resource.Kind`, `Spec.Kind()`, the `Kind` of plans, steps, events and statuses, request
-  `Strategy` fields). Both are aliases of `string`: karga-server keeps them as plain strings.
+  `Strategy` fields). Both are defined types: a kind no longer passes for a name, and switches
+  over them are checked for missing cases.
 - `api.Phase` is the type of `Event.Phase` and the `PhaseX` constants.
 - `api.ValidateStrategy` is `resource.ValidateStrategy`, next to the strategies.
 - `resource.RestartPolicies` and `resource.Protocols` are functions returning a new slice: a caller
