@@ -60,8 +60,7 @@ res, err := c.Upgrade(ctx, api.UpgradeRequest{Name: "cache", Package: "./redis",
 if errors.Is(err, api.ErrNotFound) { ... }
 ```
 
-`Client` implements `api.Remote` (`api.Backend` and `Version`); karga-agent implements
-`api.Backend`. Code that needs only part of it takes the smaller interface it uses. Every endpoint
+`Client` and karga-agent both implement `api.Backend`. Code that needs only part of it takes the smaller interface it uses. Every endpoint
 has its own request type (`api.ReleaseRequest`, `api.DiffRequest`, …) with a `Validate` method; the
 server checks each request before it reaches the backend (release names are DNS labels that do not
 start with `karga`) and answers `api.ErrInvalid` otherwise. Errors keep their kind across the
@@ -73,12 +72,9 @@ package's examples (pkg.go.dev, `go test -run Example ./...`) show a client agai
 server; `api/apitest` serves a `Backend` for a client's tests. [docs/wire.md](docs/wire.md) is the
 protocol itself, for a client in another language.
 
-Every request carries the API version `Major.Minor` (`api.Version`, header `Karga-Api`). A client
-and a server work together when their Major is the same, whatever their release versions. A minor
-version only adds endpoints and request fields whose zero value keeps the old behaviour (optional
-request fields are `omitempty`, which a test enforces); a newer client still works with an older
-server and gets a message to upgrade it for what it lacks. [COMPATIBILITY.md](COMPATIBILITY.md)
-says what each version may change.
+The API has no version. A client and a server work together when they are built with the same
+karga-sdk; a path or a request field the server does not know is refused as `api.ErrIncompatible`,
+never ignored. [COMPATIBILITY.md](COMPATIBILITY.md) says what may change.
 
 ## Development
 
@@ -87,7 +83,7 @@ make test lint
 ```
 
 Changes to the API or the package format are made here first; karga-agent and the CLI then
-require the new version. Changing `api.Major` breaks every client of an older server.
+require the new commit.
 
 ## License
 

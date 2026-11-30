@@ -13,7 +13,7 @@ import (
 // Every kind crosses the socket; a reason the backend did not set comes from Classify.
 func TestErrorKindsAndReasons(t *testing.T) {
 	b := &recorder{}
-	sock := testsock.Serve(t, New(b, "dev", Options{Classify: func(err error) error {
+	sock := testsock.Serve(t, New(b, Options{Classify: func(err error) error {
 		if errors.Is(err, errBusy) {
 			return api.WithReason(api.ErrConflict, api.ReasonInterrupted)
 		}

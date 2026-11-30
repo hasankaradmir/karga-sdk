@@ -409,7 +409,7 @@ func TestOptionalRequestFieldsAreOmitted(t *testing.T) {
 // Error messages never carry a secret the server's redactor knows, streamed or not.
 func TestErrorsAreRedacted(t *testing.T) {
 	b := &recorder{err: errors.New("db password hunter2 refused")}
-	c := api.NewClient(testsock.Serve(t, New(b, "dev", Options{Redact: func(s string) string { return strings.ReplaceAll(s, "hunter2", "<redacted>") }})))
+	c := api.NewClient(testsock.Serve(t, New(b, Options{Redact: func(s string) string { return strings.ReplaceAll(s, "hunter2", "<redacted>") }})))
 	ctx := context.Background()
 	for name, call := range map[string]func() error{
 		"json":   func() error { _, err := c.Status(ctx, api.ReleaseRequest{Name: "shop"}); return err },

@@ -10,8 +10,8 @@ import (
 )
 
 // Serve serves b through server.New on a new unix socket until the test ends and returns the
-// socket's path, for api.NewClient. The server reports version "dev".
+// socket's path, for api.NewClient.
 func Serve(t testing.TB, b api.Backend) string {
 	t.Helper()
-	return testsock.Serve(t, server.New(b, "dev", server.Options{}))
+	return testsock.Serve(t, server.New(b, server.Options{}))
 }

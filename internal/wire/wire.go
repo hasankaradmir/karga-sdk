@@ -1,9 +1,6 @@
 // Package wire holds what the API's client and server both put on the socket and nothing else
-// needs: the envelopes of requests and answers, the headers and the exec frames.
+// needs: the envelopes of requests and answers, the trailers and the exec frames.
 package wire
-
-// Header carries the API version Major.Minor of every request.
-const Header = "Karga-Api"
 
 // Trailers carry an error that happened after a streamed response started (its message, kind and
 // reason), and the JSON result of a streamed operation (a volume backup's).

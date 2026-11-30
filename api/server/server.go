@@ -12,7 +12,6 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -22,10 +21,9 @@ import (
 
 // Server serves a Backend over HTTP.
 type Server struct {
-	b       api.Backend
-	version string
-	opts    Options
-	mux     *http.ServeMux
+	b    api.Backend
+	opts Options
+	mux  *http.ServeMux
 }
 
 // Options tune a Server; zero values use the defaults.
@@ -46,8 +44,8 @@ type Options struct {
 	Redact func(string) string
 }
 
-// New serves b; version is reported to clients.
-func New(b api.Backend, version string, opts Options) *Server {
+// New serves b.
+func New(b api.Backend, opts Options) *Server {
 	if opts.MaxRequest == 0 {
 		opts.MaxRequest = 64 << 20
 	}
@@ -60,57 +58,50 @@ func New(b api.Backend, version string, opts Options) *Server {
 	if opts.Classify == nil {
 		opts.Classify = func(error) error { return nil }
 	}
-	s := &Server{b: b, version: version, opts: opts, mux: http.NewServeMux()}
-	s.mux.HandleFunc("POST /v1/server/version", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, api.ServerVersion{Version: s.version, API: api.Version})
-	})
-	s.mux.HandleFunc("POST /v1/release/install", deploy(s, func(ctx context.Context, req api.InstallRequest, pkg []byte, progress func(api.Event)) (*api.Result, error) {
+	s := &Server{b: b, opts: opts, mux: http.NewServeMux()}
+	s.mux.HandleFunc("POST /release/install", deploy(s, func(ctx context.Context, req api.InstallRequest, pkg []byte, progress func(api.Event)) (*api.Result, error) {
 		req.Archive = pkg
 		return b.Install(ctx, req, progress)
 	}))
-	s.mux.HandleFunc("POST /v1/release/upgrade", deploy(s, func(ctx context.Context, req api.UpgradeRequest, pkg []byte, progress func(api.Event)) (*api.Result, error) {
+	s.mux.HandleFunc("POST /release/upgrade", deploy(s, func(ctx context.Context, req api.UpgradeRequest, pkg []byte, progress func(api.Event)) (*api.Result, error) {
 		req.Archive = pkg
 		return b.Upgrade(ctx, req, progress)
 	}))
-	s.mux.HandleFunc("POST /v1/release/rollback", deploy(s, func(ctx context.Context, req api.RollbackRequest, _ []byte, progress func(api.Event)) (*api.Result, error) {
+	s.mux.HandleFunc("POST /release/rollback", deploy(s, func(ctx context.Context, req api.RollbackRequest, _ []byte, progress func(api.Event)) (*api.Result, error) {
 		return b.Rollback(ctx, req, progress)
 	}))
-	s.mux.HandleFunc("POST /v1/release/uninstall", mutation(s, b.Uninstall))
-	s.mux.HandleFunc("POST /v1/release/list", handle(s, func(ctx context.Context, _ struct{}) ([]api.Release, error) { return b.List(ctx) }))
-	s.mux.HandleFunc("POST /v1/release/history", handle(s, b.History))
-	s.mux.HandleFunc("POST /v1/release/values", handle(s, b.Values))
-	s.mux.HandleFunc("POST /v1/release/notes", handle(s, b.Notes))
-	s.mux.HandleFunc("POST /v1/release/manifest", handle(s, b.Manifest))
-	s.mux.HandleFunc("POST /v1/release/status", handle(s, b.Status))
-	s.mux.HandleFunc("POST /v1/release/diff", handle(s, b.Diff))
-	s.mux.HandleFunc("POST /v1/release/resources", handle(s, b.Resources))
-	s.mux.HandleFunc("POST /v1/release/events", handle(s, b.Events))
-	s.mux.HandleFunc("POST /v1/release/events/watch", s.watchEvents)
-	s.mux.HandleFunc("POST /v1/release/reconcile", mutation(s, b.Reconcile))
-	s.mux.HandleFunc("POST /v1/release/pause", mutation(s, noResult(b.Pause)))
-	s.mux.HandleFunc("POST /v1/release/resume", mutation(s, noResult(b.Resume)))
-	s.mux.HandleFunc("POST /v1/gateway/routes", handle(s, func(ctx context.Context, _ struct{}) ([]api.Exposed, error) { return b.ListGatewayRoutes(ctx) }))
-	s.mux.HandleFunc("POST /v1/gateway/health", handle(s, func(ctx context.Context, _ struct{}) (api.GatewayState, error) { return b.GetGatewayHealth(ctx) }))
-	s.mux.HandleFunc("POST /v1/gateway/settings", handle(s, func(ctx context.Context, _ struct{}) (api.GatewaySettings, error) { return b.GetGatewaySettings(ctx) }))
-	s.mux.HandleFunc("POST /v1/gateway/diff", handle(s, b.DiffGateway))
-	s.mux.HandleFunc("POST /v1/gateway/apply", mutation(s, b.ApplyGateway))
-	s.mux.HandleFunc("POST /v1/gateway/get", handle(s, b.GetGateway))
-	s.mux.HandleFunc("POST /v1/gateway/history", handle(s, func(ctx context.Context, _ struct{}) ([]api.GatewayRevision, error) { return b.ListGatewayHistory(ctx) }))
-	s.mux.HandleFunc("POST /v1/release/logs", s.logs)
-	s.mux.HandleFunc("POST /v1/release/exec", s.exec)
-	s.mux.HandleFunc("POST /v1/volume/backup", s.volumeBackup)
-	s.mux.HandleFunc("POST /v1/volume/restore", s.volumeRestore)
-	s.mux.HandleFunc("POST /v1/volume/undo-restore", s.volumeUndoRestore)
+	s.mux.HandleFunc("POST /release/uninstall", mutation(s, b.Uninstall))
+	s.mux.HandleFunc("POST /release/list", handle(s, func(ctx context.Context, _ struct{}) ([]api.Release, error) { return b.List(ctx) }))
+	s.mux.HandleFunc("POST /release/history", handle(s, b.History))
+	s.mux.HandleFunc("POST /release/values", handle(s, b.Values))
+	s.mux.HandleFunc("POST /release/notes", handle(s, b.Notes))
+	s.mux.HandleFunc("POST /release/manifest", handle(s, b.Manifest))
+	s.mux.HandleFunc("POST /release/status", handle(s, b.Status))
+	s.mux.HandleFunc("POST /release/diff", handle(s, b.Diff))
+	s.mux.HandleFunc("POST /release/resources", handle(s, b.Resources))
+	s.mux.HandleFunc("POST /release/events", handle(s, b.Events))
+	s.mux.HandleFunc("POST /release/events/watch", s.watchEvents)
+	s.mux.HandleFunc("POST /release/reconcile", mutation(s, b.Reconcile))
+	s.mux.HandleFunc("POST /release/pause", mutation(s, noResult(b.Pause)))
+	s.mux.HandleFunc("POST /release/resume", mutation(s, noResult(b.Resume)))
+	s.mux.HandleFunc("POST /gateway/routes", handle(s, func(ctx context.Context, _ struct{}) ([]api.Exposed, error) { return b.ListGatewayRoutes(ctx) }))
+	s.mux.HandleFunc("POST /gateway/health", handle(s, func(ctx context.Context, _ struct{}) (api.GatewayState, error) { return b.GetGatewayHealth(ctx) }))
+	s.mux.HandleFunc("POST /gateway/settings", handle(s, func(ctx context.Context, _ struct{}) (api.GatewaySettings, error) { return b.GetGatewaySettings(ctx) }))
+	s.mux.HandleFunc("POST /gateway/diff", handle(s, b.DiffGateway))
+	s.mux.HandleFunc("POST /gateway/apply", mutation(s, b.ApplyGateway))
+	s.mux.HandleFunc("POST /gateway/get", handle(s, b.GetGateway))
+	s.mux.HandleFunc("POST /gateway/history", handle(s, func(ctx context.Context, _ struct{}) ([]api.GatewayRevision, error) { return b.ListGatewayHistory(ctx) }))
+	s.mux.HandleFunc("POST /release/logs", s.logs)
+	s.mux.HandleFunc("POST /release/exec", s.exec)
+	s.mux.HandleFunc("POST /volume/backup", s.volumeBackup)
+	s.mux.HandleFunc("POST /volume/restore", s.volumeRestore)
+	s.mux.HandleFunc("POST /volume/undo-restore", s.volumeUndoRestore)
 	return s
 }
 
-// ServeHTTP implements http.Handler. It refuses clients of another Major API version;
-// /v1/version answers every client.
+// ServeHTTP implements http.Handler. A path it does not serve is an incompatibility: the client
+// was built with another karga-sdk.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if got := r.Header.Get(wire.Header); !api.Compatible(got) && r.URL.Path != "/v1/server/version" {
-		s.writeError(w, apiMismatch(got))
-		return
-	}
 	if _, pattern := s.mux.Handler(r); pattern == "" {
 		if s.knows(r) {
 			// Every endpoint takes POST: another method is the client's mistake, not an old server.
@@ -121,7 +112,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(wire.ErrorResponse{Error: fmt.Sprintf("%s: use POST for %s", api.ErrInvalid, r.URL.Path), Code: code})
 			return
 		}
-		s.writeError(w, fmt.Errorf("%w: karga-agent (API %s) does not know %s; upgrade karga-agent", api.ErrIncompatible, api.Version, r.URL.Path))
+		s.writeError(w, fmt.Errorf("%w: karga-agent does not know %s; build karga and karga-agent with the same karga-sdk", api.ErrIncompatible, r.URL.Path))
 		return
 	}
 	s.mux.ServeHTTP(w, r)
@@ -136,17 +127,6 @@ func (s *Server) knows(r *http.Request) bool {
 	post.Method = http.MethodPost
 	_, pattern := s.mux.Handler(post)
 	return pattern != ""
-}
-
-func apiMismatch(client string) error {
-	upgrade := "karga"
-	if n, _ := strconv.Atoi(strings.SplitN(client, ".", 2)[0]); n > api.Major {
-		upgrade = "karga-agent"
-	}
-	if client == "" {
-		client = "none"
-	}
-	return fmt.Errorf("%w: karga speaks API %s, karga-agent API %s: upgrade %s", api.ErrIncompatible, client, api.Version, upgrade)
 }
 
 type clientKey struct{}
@@ -216,8 +196,8 @@ func (s *Server) decodeFrom(w http.ResponseWriter, body io.Reader, v any) bool {
 		return true
 	}
 	if strings.HasPrefix(err.Error(), "json: unknown field ") {
-		s.writeError(w, fmt.Errorf("%w: karga-agent (API %s) does not know request field %s; upgrade karga-agent",
-			api.ErrIncompatible, api.Version, strings.TrimPrefix(err.Error(), "json: unknown field ")))
+		s.writeError(w, fmt.Errorf("%w: karga-agent does not know request field %s; build karga and karga-agent with the same karga-sdk",
+			api.ErrIncompatible, strings.TrimPrefix(err.Error(), "json: unknown field ")))
 		return false
 	}
 	if errors.Is(err, io.ErrUnexpectedEOF) {

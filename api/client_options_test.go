@@ -18,7 +18,7 @@ func TestClientOptions(t *testing.T) {
 	if got := NewClient("").Socket(); got != DefaultSocket {
 		t.Errorf("no socket, no FromEnv: %s", got)
 	}
-	if c := NewClient("/s", WithUserAgent("karga/1.2")); c.userAgent != "karga/1.2" || NewClient("/s").userAgent != "karga-sdk/"+Version {
+	if c := NewClient("/s", WithUserAgent("karga/1.2")); c.userAgent != "karga/1.2" || NewClient("/s").userAgent != "karga-sdk" {
 		t.Errorf("user agent: %q", c.userAgent)
 	}
 	mine := &http.Client{Timeout: time.Minute}

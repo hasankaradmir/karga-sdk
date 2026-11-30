@@ -40,14 +40,14 @@ func (c *Client) download(ctx context.Context, path string, in any, w io.Writer)
 
 // Logs implements Backend.
 func (c *Client) Logs(ctx context.Context, req LogsRequest, w io.Writer) error {
-	_, err := c.download(ctx, "/v1/release/logs", req, w)
+	_, err := c.download(ctx, "/release/logs", req, w)
 	return err
 }
 
 // BackupVolume implements Backend. A copy that is complete comes with its result, also when the
 // workloads did not get ready again (ErrNotReady); one the caller stopped returns ErrDetached.
 func (c *Client) BackupVolume(ctx context.Context, req VolumeBackupRequest, w io.Writer) (*VolumeResult, error) {
-	trailer, err := c.download(ctx, "/v1/volume/backup", req, w)
+	trailer, err := c.download(ctx, "/volume/backup", req, w)
 	if err == nil && trailer == nil { // the caller stopped: the file is cut short
 		return nil, fmt.Errorf("%w: %w", ErrDetached, ctx.Err())
 	}
@@ -66,7 +66,7 @@ func (c *Client) RestoreVolume(ctx context.Context, req VolumeRestoreRequest, r 
 	q := url.Values{"release": {req.Release}, "volume": {req.Volume}, "name": {req.Name}, "force": {strconv.FormatBool(req.Force)},
 		"merge": {strconv.FormatBool(req.Merge)}, "noRestorePoint": {strconv.FormatBool(req.NoRestorePoint)},
 		"confirmed": {strconv.FormatBool(req.Confirmed)}}
-	resp, err := c.post(ctx, "/v1/volume/restore?"+q.Encode(), r, http.Header{"Content-Type": {"application/gzip"}})
+	resp, err := c.post(ctx, "/volume/restore?"+q.Encode(), r, http.Header{"Content-Type": {"application/gzip"}})
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +83,7 @@ func (c *Client) UndoRestoreVolume(ctx context.Context, req VolumeUndoRestoreReq
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.post(ctx, "/v1/volume/undo-restore", bytes.NewReader(body), nil)
+	resp, err := c.post(ctx, "/volume/undo-restore", bytes.NewReader(body), nil)
 	if err != nil {
 		return nil, err
 	}

@@ -5,6 +5,14 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+### Removed (wire and Go API, breaking)
+- **The API has no version.** `api.Version`, `api.Major`, `api.Minor`, `api.Compatible`,
+  `api.ServerVersion`, `api.Remote`, `Client.Version`, the `Karga-Api` request header and the
+  `/v1/server/version` endpoint are gone, and the paths lose their `/v1` prefix (`/release/install`).
+  A client and a server work together when they are built with the same karga-sdk; what the server
+  does not know is still refused as `incompatible`. `server.New` takes no version; the default
+  User-Agent is `karga-sdk`.
+
 ### Changed (names)
 - **karga-server is now karga-agent** (repository, binary, systemd unit): the client's messages name
   it (`karga-agent is not running ... systemctl start karga-agent`, `upgrade karga-agent`), and the

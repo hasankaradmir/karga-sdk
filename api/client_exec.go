@@ -22,7 +22,7 @@ func (c *Client) Exec(ctx context.Context, req ExecRequest) (int, error) {
 	if err != nil {
 		return -1, err
 	}
-	resp, err := c.post(ctx, "/v1/release/exec", bytes.NewReader(body), http.Header{"Connection": {"Upgrade"}, "Upgrade": {"karga-exec"}})
+	resp, err := c.post(ctx, "/release/exec", bytes.NewReader(body), http.Header{"Connection": {"Upgrade"}, "Upgrade": {"karga-exec"}})
 	if err != nil {
 		return -1, err
 	}

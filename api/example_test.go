@@ -40,7 +40,7 @@ func serve(b api.Backend) (string, func()) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	go func() { _ = http.Serve(l, server.New(b, "dev", server.Options{})) }()
+	go func() { _ = http.Serve(l, server.New(b, server.Options{})) }()
 	return sock, func() { _ = l.Close(); _ = os.RemoveAll(dir) }
 }
 
