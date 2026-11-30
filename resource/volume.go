@@ -14,7 +14,7 @@ type VolumeSpec struct {
 }
 
 // Kind implements Spec.
-func (*VolumeSpec) Kind() string { return KindVolume }
+func (*VolumeSpec) Kind() Kind { return KindVolume }
 
 func (s *VolumeSpec) setDefaults() {
 	if s.Driver == "" {

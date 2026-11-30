@@ -3,10 +3,12 @@ package api
 import (
 	"io"
 	"time"
+
+	"github.com/hasankaradmir/karga-sdk/resource"
 )
 
 // KindProxy is the kind of the release proxy in plans and status reports; packages do not write it.
-const KindProxy = "Proxy"
+const KindProxy resource.Kind = "Proxy"
 
 // Protocol is a gateway listener's protocol.
 type Protocol string
@@ -100,7 +102,7 @@ type UpgradeRequest struct {
 	// Install installs the release if it does not exist.
 	Install bool `json:"install,omitempty"`
 	// Strategy overrides the workloads' updateStrategy (recreate or replace); empty uses the spec.
-	Strategy string `json:"strategy,omitempty"`
+	Strategy resource.Strategy `json:"strategy,omitempty"`
 }
 
 // RollbackRequest re-applies an earlier revision as a new revision.
@@ -110,7 +112,7 @@ type RollbackRequest struct {
 	// Revision 0 selects the last deployed revision before the current state.
 	Revision int `json:"revision,omitempty"`
 	// Strategy overrides the workloads' updateStrategy; empty uses the spec.
-	Strategy string `json:"strategy,omitempty"`
+	Strategy resource.Strategy `json:"strategy,omitempty"`
 }
 
 // UninstallRequest removes a release's runtime objects.
@@ -182,10 +184,10 @@ type VolumeResult struct {
 
 // ResourceStatus compares one applied resource with what the runtime reports.
 type ResourceStatus struct {
-	Kind        string `json:"kind"`
-	Name        string `json:"name"`
-	RuntimeName string `json:"runtimeName"`
-	Revision    int    `json:"revision"`
+	Kind        resource.Kind `json:"kind"`
+	Name        string        `json:"name"`
+	RuntimeName string        `json:"runtimeName"`
+	Revision    int           `json:"revision"`
 	// Desired is "applied", or "failed" when the last attempt to apply it failed.
 	Desired DesiredState `json:"desired"`
 	// Actual is the runtime state: running/healthy, exited, present or missing.
@@ -372,10 +374,10 @@ type GatewayRevision struct {
 // "listener", "listen" or "accessLog"; Action "add", "remove" or "change"; Fields say what
 // changes ("timeout: 30s -> 60s").
 type GatewayChange struct {
-	Kind   string   `json:"kind"`
-	Name   string   `json:"name,omitempty"`
-	Action string   `json:"action"`
-	Fields []string `json:"fields,omitempty"`
+	Kind   resource.Kind `json:"kind"`
+	Name   string        `json:"name,omitempty"`
+	Action string        `json:"action"`
+	Fields []string      `json:"fields,omitempty"`
 }
 
 // Exposed is one line of `karga gateway status`: a service port served on a listener.

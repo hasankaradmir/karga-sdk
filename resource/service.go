@@ -122,7 +122,7 @@ func (s *ServiceSpec) TLSSecrets() []string {
 }
 
 // Kind implements Spec.
-func (*ServiceSpec) Kind() string { return KindService }
+func (*ServiceSpec) Kind() Kind { return KindService }
 
 func (s *ServiceSpec) setDefaults() {
 	for i := range s.Ports {

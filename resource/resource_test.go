@@ -426,7 +426,7 @@ func TestExposurePaths(t *testing.T) {
 
 // A stored resource of an older apiVersion is converted; one of an unknown apiVersion is refused.
 func TestDecodeStoredConverts(t *testing.T) {
-	conversions["karga.io/v1alpha0"] = func(kind string, spec json.RawMessage) (json.RawMessage, error) {
+	conversions["karga.io/v1alpha0"] = func(kind Kind, spec json.RawMessage) (json.RawMessage, error) {
 		return json.RawMessage(strings.Replace(string(spec), `"picture"`, `"image"`, 1)), nil
 	}
 	t.Cleanup(func() { delete(conversions, "karga.io/v1alpha0") })
@@ -439,5 +439,24 @@ func TestDecodeStoredConverts(t *testing.T) {
 	}
 	if r, err := DecodeStored([]byte(`{"kind":"Volume","metadata":{"name":"v"},"spec":{}}`)); err != nil || r.APIVersion != APIVersion {
 		t.Fatalf("no apiVersion: %+v %v", r, err)
+	}
+}
+
+func TestValidateStrategy(t *testing.T) {
+	for _, s := range []Strategy{"", StrategyRecreate, StrategyReplace} {
+		if err := ValidateStrategy(s); err != nil {
+			t.Errorf("%q: %v", s, err)
+		}
+	}
+	if err := ValidateStrategy("rolling"); err == nil {
+		t.Error("rolling accepted")
+	}
+}
+
+// The sets are the server's too: a caller changing what it was given changes nothing else.
+func TestSetsAreCopies(t *testing.T) {
+	RestartPolicies()[0], Protocols()[0] = "x", "x"
+	if RestartPolicies()[0] != "always" || Protocols()[0] != "tcp" {
+		t.Fatal("a returned set was shared")
 	}
 }
