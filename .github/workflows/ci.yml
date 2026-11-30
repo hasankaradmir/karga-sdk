@@ -41,7 +41,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version-file: go.mod
+          # The newest Go: what a build would use, and what can build the last release.
+          go-version: stable
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
   # What a change breaks for the SDK's users, against the latest release (informational below v1).
   api-compat:
@@ -52,7 +53,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version-file: go.mod
+          # The newest Go: what a build would use, and what can build the last release.
+          go-version: stable
       - run: |
           base=$(git describe --tags --abbrev=0 2>/dev/null) || { echo "no release to compare with yet"; exit 0; }
           # golang.org/x/exp has no tagged versions: pinned by pseudo-version; bump it deliberately.
