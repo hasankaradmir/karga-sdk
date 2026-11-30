@@ -48,7 +48,8 @@ func (d *Duration) UnmarshalText(b []byte) error {
 	return err
 }
 
-// Set is a --set expression, or a --set-string one when String.
+// Set is a --set expression, or a --set-string one when String: the wire form of packages.Set. They
+// are two types because the API does not depend on the package engine.
 type Set struct {
 	Expr   string `json:"expr"`
 	String bool   `json:"string,omitempty"`
