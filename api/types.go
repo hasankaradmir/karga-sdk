@@ -84,11 +84,13 @@ type Result struct {
 }
 
 // InstallRequest installs a package as a new release. Package is a directory or .tgz archive
-// where the call runs: the client sends its content, the server reads it from a temporary file.
+// where the client runs: it sends the package's content, which the server gets as Archive (a .tgz,
+// in memory).
 type InstallRequest struct {
 	CommonOptions
 	Name    string      `json:"name"`
 	Package string      `json:"-"`
+	Archive []byte      `json:"-"`
 	Values  ValuesInput `json:"values"`
 }
 
@@ -97,6 +99,7 @@ type UpgradeRequest struct {
 	CommonOptions
 	Name    string      `json:"name"`
 	Package string      `json:"-"` // as in InstallRequest
+	Archive []byte      `json:"-"` // as in InstallRequest
 	Values  ValuesInput `json:"values"`
 	// ReuseValues starts from the current revision's overrides.
 	ReuseValues bool `json:"reuseValues,omitempty"`
