@@ -21,7 +21,7 @@ import (
 	"github.com/hasankaradmir/karga-sdk/resource"
 )
 
-// Client talks to karga-agent on a unix socket. It implements Remote.
+// Client talks to karga-agent on a unix socket. It implements Backend.
 type Client struct {
 	socket    string
 	hc        *http.Client
@@ -155,7 +155,6 @@ func call[Out any](ctx context.Context, c *Client, path string, in any) (Out, er
 	return out, nil
 }
 
-// do is call for operations that answer nothing.
 // read is call for a call that only reads: it is bounded by WithTimeout.
 func read[Out any](ctx context.Context, c *Client, path string, in any) (Out, error) {
 	if c.timeout > 0 {
@@ -166,6 +165,7 @@ func read[Out any](ctx context.Context, c *Client, path string, in any) (Out, er
 	return call[Out](ctx, c, path, in)
 }
 
+// do is call for operations that answer nothing.
 func do(ctx context.Context, c *Client, path string, in any) error {
 	_, err := call[struct{}](ctx, c, path, in)
 	return err

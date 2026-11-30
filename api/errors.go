@@ -11,7 +11,7 @@ var (
 	ErrNotFound     = errors.New("not found")
 	ErrConflict     = errors.New("conflict")
 	ErrInvalid      = errors.New("invalid request")
-	ErrIncompatible = errors.New("incompatible API version")
+	ErrIncompatible = errors.New("incompatible")
 	// ErrNotReady is returned when an operation did its work but the workloads it started again did
 	// not get ready: a volume backup's file is complete, a restore's files are in place.
 	ErrNotReady = errors.New("not ready")

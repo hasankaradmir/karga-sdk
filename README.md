@@ -6,7 +6,7 @@ agree on:
 
 - **the wire contract**: the API types and error kinds, and both ends of the protocol;
 - **the package format**: what a package is and how it renders, so `karga template` and
-  `karga lint` give the same result as an install, without a server.
+  `karga lint` give the same result as an install, without karga-agent.
 
 Behaviour and policy (state, runtime, plans, defaults) live in karga-agent; presentation
 (printing, prompts, the scaffold of `karga create`) lives in the CLI.
@@ -20,7 +20,7 @@ go get github.com/hasankaradmir/karga-sdk@v0.0.1
 | `api` | Request, result and view types (`Release`, `Revision`, `Operation`, `Plan`, `Event`, …), error kinds, the `Backend` interface (the sum of `Deployer`, `Reader`, `Streamer`, `Reconciler` and `GatewayAdmin`), and the unix socket `Client` |
 | `api/server` | The HTTP handler that serves a `Backend` (`server.New`), for karga-agent; a client does not import it |
 | `api/apitest` | Serves a `Backend` on a socket for tests of clients |
-| `packages` | The package engine: `Load`, `Lint`, `Render`, `Digest`; package metadata (`Package.yaml`); masking of secret values (`Manifest.Redact`, `RedactedDocuments`) |
+| `packages` | The package engine: `Load`, `LoadArchive`, `Lint`, `Render`; package metadata and its content digest (`Package.Digest`) (`Package.yaml`); masking of secret values (`Manifest.Redact`, `RedactedDocuments`) |
 | `resource` | The resource kinds a package renders (Workload, Service, Volume, Network, Config, Secret), their decoding and validation, `DefaultCaps` |
 | `examples` | Reference packages (Redis, Postgres), used by the tests |
 
@@ -31,14 +31,15 @@ Values, templates and archives are internal to `packages`.
 ```go
 p, err := packages.Load("examples/redis")
 if err != nil { ... }
-m, err := packages.Render(p, packages.Options{ReleaseName: "cache", Sets: []string{"image.tag=7.4"}})
+m, err := packages.Render(p, packages.Options{ReleaseName: "cache",
+	Values: packages.ValueSources{Sets: packages.Sets("image.tag=7.4")}})
 if err != nil { ... }
 docs, err := m.RedactedDocuments() // secret values replaced by <redacted>
 ```
 
-`packages.Lint(path, opts)` returns what is wrong with a package, without a server.
+`packages.Lint(path, opts)` returns what is wrong with a package, without karga-agent.
 
-Rendering is bounded so an untrusted package cannot exhaust the server that renders it: `include`
+Rendering is bounded so an untrusted package cannot exhaust karga-agent, which renders it: `include`
 and `tpl` nest at most 100 deep, a render takes at most 10 seconds and writes at most 16 MiB, its
 `range` loops run at most 1,000,000 iterations together (the time is checked as they run, so a loop
 that writes nothing stops too), and `until`, `untilStep`, `seq`, `repeat`, `indent` and `nindent`
@@ -60,13 +61,14 @@ res, err := c.Upgrade(ctx, api.UpgradeRequest{Name: "cache", Package: "./redis",
 if errors.Is(err, api.ErrNotFound) { ... }
 ```
 
-`Client` and karga-agent both implement `api.Backend`. Code that needs only part of it takes the smaller interface it uses. Every endpoint
-has its own request type (`api.ReleaseRequest`, `api.DiffRequest`, …) with a `Validate` method; the
-server checks each request before it reaches the backend (release names are DNS labels that do not
-start with `karga`) and answers `api.ErrInvalid` otherwise. Errors keep their kind across the
+`Client` and karga-agent both implement `api.Backend`. Code that needs only part of it takes the smaller interface it uses. Every request
+type (`api.ReleaseRequest`, `api.DiffRequest`, …) carries only what its endpoints read and has a
+`Validate` method; the server checks each request before it reaches the backend (release names are
+DNS labels other than `karga` that do not start with `karga-`) and answers `api.ErrInvalid`
+otherwise. Errors keep their kind across the
 socket, streamed responses (logs, backups, exec) included: `errors.Is` finds `api.ErrNotFound`,
-`api.ErrConflict`, `api.ErrInvalid`, `api.ErrIncompatible`, `api.ErrUnavailable` and
-`api.ErrPermission` on the client side, and `api.ReasonOf` says what a conflict is about
+`api.ErrConflict`, `api.ErrInvalid`, `api.ErrIncompatible`, `api.ErrNotReady`,
+`api.ErrUnavailable` and `api.ErrPermission` on the client side, and `api.ReasonOf` says what a conflict is about
 (`locked`, `interrupted`, `exists`, `port-in-use`) or that a request needs confirmation. The
 package's examples (pkg.go.dev, `go test -run Example ./...`) show a client against a test
 server; `api/apitest` serves a `Backend` for a client's tests. [docs/wire.md](docs/wire.md) is the

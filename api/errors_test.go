@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// A code this client does not know (a newer server's) is kept, with no kind.
+// A code this client does not know (a server built with another karga-sdk) is kept, with no kind.
 func TestUnknownErrorCode(t *testing.T) {
 	err := remote("teapot", "teapot", "short-and-stout")
 	var e *Error

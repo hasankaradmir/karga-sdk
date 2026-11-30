@@ -17,7 +17,7 @@ const (
 	FrameStdout               // server -> client
 	FrameStderr               // server -> client
 	FrameExit                 // server -> client: exit code in decimal; last frame
-	FrameError                // server -> client: errorResponse as JSON; last frame
+	FrameError                // server -> client: ErrorResponse as JSON; last frame
 )
 
 // MaxFrame bounds a frame so a broken peer cannot make the other side allocate without limit.

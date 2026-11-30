@@ -104,7 +104,7 @@ func New(b api.Backend, opts Options) *Server {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if _, pattern := s.mux.Handler(r); pattern == "" {
 		if s.knows(r) {
-			// Every endpoint takes POST: another method is the client's mistake, not an old server.
+			// Every endpoint takes POST: another method is the client's mistake, not another karga-sdk.
 			w.Header().Set("Allow", http.MethodPost)
 			code, _ := api.KindCode(api.ErrInvalid)
 			w.Header().Set("Content-Type", "application/json")
@@ -185,7 +185,8 @@ func (s *Server) decode(w http.ResponseWriter, r *http.Request, v any) bool {
 // decodeFrom decodes v from body as decode does.
 func (s *Server) decodeFrom(w http.ResponseWriter, body io.Reader, v any) bool {
 	dec := json.NewDecoder(io.LimitReader(body, s.opts.MaxRequest))
-	// A field this server does not know comes from a newer client: say so rather than ignore it.
+	// A field this server does not know comes from a client built with another karga-sdk: say so
+	// rather than ignore it.
 	dec.DisallowUnknownFields()
 	err := dec.Decode(v)
 	if err == nil || errors.Is(err, io.EOF) {

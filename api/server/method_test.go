@@ -30,7 +30,7 @@ func TestWrongMethodIsNotAnOldServer(t *testing.T) {
 	if _, e := ask(http.MethodPost, "/no-such-thing"); !strings.Contains(e.Error, "does not know /no-such-thing; build karga and karga-agent with the same karga-sdk") {
 		t.Fatalf("unknown path: %+v", e)
 	}
-	// API 5 changes the gateway settings through documents only.
+	// The gateway settings change through documents only: the old setting paths are unknown.
 	for _, p := range []string{"/gateway/access-log", "/gateway/listen", "/gateway/listeners/add", "/gateway/listeners/set", "/gateway/listeners/remove"} {
 		if _, e := ask(http.MethodPost, p); !strings.Contains(e.Error, "does not know "+p) {
 			t.Fatalf("%s: %+v", p, e)
