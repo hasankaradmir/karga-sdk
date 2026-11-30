@@ -1,4 +1,4 @@
-package api
+package server
 
 import (
 	"cmp"
@@ -10,6 +10,9 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+
+	"github.com/hasankaradmir/karga-sdk/api"
+	"github.com/hasankaradmir/karga-sdk/internal/wire"
 )
 
 // streamed writes a streamed response body. The status is sent with the first byte of the body, so
@@ -21,12 +24,12 @@ func (s *Server) streamed(w http.ResponseWriter, contentType string, fn func(io.
 		if !started {
 			started = true
 			w.Header().Set("Content-Type", contentType)
-			w.Header().Set("Trailer", trailerError+", "+trailerCode+", "+trailerResult)
+			w.Header().Set("Trailer", wire.TrailerError+", "+wire.TrailerCode+", "+wire.TrailerReason+", "+wire.TrailerResult)
 			w.WriteHeader(http.StatusOK)
 		}
 	}
 	flusher, _ := w.(http.Flusher)
-	out := writerFunc(func(p []byte) (int, error) {
+	out := wire.WriterFunc(func(p []byte) (int, error) {
 		start()
 		n, err := w.Write(p)
 		if flusher != nil {
@@ -42,18 +45,19 @@ func (s *Server) streamed(w http.ResponseWriter, contentType string, fn func(io.
 	start()
 	if res != nil {
 		if b, merr := json.Marshal(res); merr == nil {
-			w.Header().Set(trailerResult, string(b))
+			w.Header().Set(wire.TrailerResult, string(b))
 		}
 	}
 	if err != nil {
-		code, _ := s.codeOf(err)
-		w.Header().Set(trailerError, s.message(err))
-		w.Header().Set(trailerCode, code)
+		code, reason, _ := s.codeOf(err)
+		w.Header().Set(wire.TrailerError, s.message(err))
+		w.Header().Set(wire.TrailerCode, code)
+		w.Header().Set(wire.TrailerReason, string(reason))
 	}
 }
 
 func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
-	var req LogsRequest
+	var req api.LogsRequest
 	if !s.decode(w, r, &req) {
 		return
 	}
@@ -67,7 +71,7 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) volumeBackup(w http.ResponseWriter, r *http.Request) {
-	var req VolumeBackupRequest
+	var req api.VolumeBackupRequest
 	if !s.decode(w, r, &req) {
 		return
 	}
@@ -92,12 +96,12 @@ func (s *Server) volumeRestore(w http.ResponseWriter, r *http.Request) {
 		}
 		return v
 	}
-	req := VolumeRestoreRequest{Release: q.Get("release"), Volume: q.Get("volume"), Force: flag("force"), Merge: flag("merge"),
+	req := api.VolumeRestoreRequest{Release: q.Get("release"), Volume: q.Get("volume"), Force: flag("force"), Merge: flag("merge"),
 		NoRestorePoint: flag("noRestorePoint"), Name: q.Get("name"), Confirmed: flag("confirmed")}
 	if err == nil {
 		err = validate(req)
 	} else {
-		err = fmt.Errorf("%w: %w", ErrInvalid, err)
+		err = fmt.Errorf("%w: %w", api.ErrInvalid, err)
 	}
 	if err != nil {
 		s.writeError(w, err)
@@ -115,14 +119,14 @@ func (s *Server) volumeRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n > s.opts.MaxRestore {
-		s.writeError(w, fmt.Errorf("%w: the backup is larger than %d bytes", ErrInvalid, s.opts.MaxRestore))
+		s.writeError(w, fmt.Errorf("%w: the backup is larger than %d bytes", api.ErrInvalid, s.opts.MaxRestore))
 		return
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		s.writeError(w, err)
 		return
 	}
-	s.progressed(w, r, func(ctx context.Context, progress func(Event)) (deployLine, error) {
+	s.progressed(w, r, func(ctx context.Context, progress func(api.Event)) (deployLine, error) {
 		res, err := s.b.RestoreVolume(ctx, req, f, progress)
 		return deployLine{Volume: res}, err
 	})
@@ -130,11 +134,11 @@ func (s *Server) volumeRestore(w http.ResponseWriter, r *http.Request) {
 
 // volumeUndoRestore puts back a volume's restore point, to the end even if the client goes away.
 func (s *Server) volumeUndoRestore(w http.ResponseWriter, r *http.Request) {
-	var req VolumeUndoRestoreRequest
+	var req api.VolumeUndoRestoreRequest
 	if !s.decode(w, r, &req) { // decode validates req
 		return
 	}
-	s.progressed(w, r, func(ctx context.Context, progress func(Event)) (deployLine, error) {
+	s.progressed(w, r, func(ctx context.Context, progress func(api.Event)) (deployLine, error) {
 		res, err := s.b.UndoRestoreVolume(ctx, req, progress)
 		return deployLine{Volume: res}, err
 	})

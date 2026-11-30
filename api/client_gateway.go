@@ -4,25 +4,24 @@ import (
 	"context"
 )
 
-// GatewayRoutes implements Backend.
-func (c *Client) GatewayRoutes(ctx context.Context) ([]Exposed, error) {
-	return call[[]Exposed](ctx, c, "/v1/gateway/routes", struct{}{})
+// ListGatewayRoutes implements Backend.
+func (c *Client) ListGatewayRoutes(ctx context.Context) ([]Exposed, error) {
+	return read[[]Exposed](ctx, c, "/v1/gateway/routes", struct{}{})
 }
 
-// GatewayHealth implements Backend.
-func (c *Client) GatewayHealth(ctx context.Context) (State, error) {
-	return call[State](ctx, c, "/v1/gateway/health", struct{}{})
+// GetGatewayHealth implements Backend.
+func (c *Client) GetGatewayHealth(ctx context.Context) (State, error) {
+	return read[State](ctx, c, "/v1/gateway/health", struct{}{})
 }
 
-// GatewaySettings implements Backend.
-func (c *Client) GatewaySettings(ctx context.Context) (Settings, map[string][]string, error) {
-	out, err := call[gatewaySettings](ctx, c, "/v1/gateway/settings", struct{}{})
-	return out.Settings, out.Users, err
+// GetGatewaySettings implements Backend.
+func (c *Client) GetGatewaySettings(ctx context.Context) (GatewaySettings, error) {
+	return read[GatewaySettings](ctx, c, "/v1/gateway/settings", struct{}{})
 }
 
 // DiffGateway implements Backend.
 func (c *Client) DiffGateway(ctx context.Context, doc GatewayDocument) (GatewayPlan, error) {
-	return call[GatewayPlan](ctx, c, "/v1/gateway/diff", doc)
+	return read[GatewayPlan](ctx, c, "/v1/gateway/diff", doc)
 }
 
 // ApplyGateway implements Backend.
@@ -30,12 +29,12 @@ func (c *Client) ApplyGateway(ctx context.Context, req GatewayApplyRequest) (Gat
 	return call[GatewayRevision](ctx, c, "/v1/gateway/apply", req)
 }
 
-// ExportGateway implements Backend.
-func (c *Client) ExportGateway(ctx context.Context, req GatewayExportRequest) (GatewayDocument, error) {
-	return call[GatewayDocument](ctx, c, "/v1/gateway/export", req)
+// GetGateway implements Backend.
+func (c *Client) GetGateway(ctx context.Context, req GatewayGetRequest) (GatewayDocument, error) {
+	return read[GatewayDocument](ctx, c, "/v1/gateway/get", req)
 }
 
-// GatewayHistory implements Backend.
-func (c *Client) GatewayHistory(ctx context.Context) ([]GatewayRevision, error) {
-	return call[[]GatewayRevision](ctx, c, "/v1/gateway/history", struct{}{})
+// ListGatewayHistory implements Backend.
+func (c *Client) ListGatewayHistory(ctx context.Context) ([]GatewayRevision, error) {
+	return read[[]GatewayRevision](ctx, c, "/v1/gateway/history", struct{}{})
 }

@@ -17,7 +17,9 @@ go get github.com/hasankaradmir/karga-sdk
 
 | Package | What it holds |
 |---|---|
-| `api` | Request, result and view types (`Release`, `Revision`, `Operation`, `Plan`, `Event`, …), error kinds, the API version, the `Backend` interface (the sum of `Deployer`, `Reader`, `Streamer`, `Reconciler` and `GatewayAdmin`), the unix socket `Client` and the HTTP handler (`NewServer`); `api/apitest` serves a `Backend` for tests of clients |
+| `api` | Request, result and view types (`Release`, `Revision`, `Operation`, `Plan`, `Event`, …), error kinds, the API version, the `Backend` interface (the sum of `Deployer`, `Reader`, `Streamer`, `Reconciler` and `GatewayAdmin`), and the unix socket `Client` |
+| `api/server` | The HTTP handler that serves a `Backend` (`server.New`), for karga-server; a client does not import it |
+| `api/apitest` | Serves a `Backend` on a socket for tests of clients |
 | `packages` | The package engine: `Load`, `Lint`, `Render`, `Digest`; package metadata (`Package.yaml`); masking of secret values (`Manifest.Redact`, `RedactedDocuments`) |
 | `resource` | The resource kinds a package renders (Workload, Service, Volume, Network, Config, Secret), their decoding and validation, `DefaultCaps` |
 | `examples` | Reference packages (Redis, Postgres), used by the tests |
@@ -50,7 +52,8 @@ most 10000 files and 32 MiB.
 ## Talking to karga-server
 
 ```go
-c := api.NewClient(api.DefaultSocket) // /run/karga/karga.sock
+c := api.NewClient("", api.FromEnv(), api.WithTimeout(30*time.Second)) // $KARGA_SOCKET or /run/karga/karga.sock
+defer c.Close()
 rels, err := c.List(ctx)
 res, err := c.Upgrade(ctx, api.UpgradeRequest{Name: "cache", Package: "./redis",
 	Values: api.ValuesInput{Sets: []api.Set{{Expr: "image.tag=7.4"}}}}, func(e api.Event) { ... })
@@ -63,13 +66,19 @@ has its own request type (`api.ReleaseRequest`, `api.DiffRequest`, …) with a `
 server checks each request before it reaches the backend (release names are DNS labels that do not
 start with `karga`) and answers `api.ErrInvalid` otherwise. Errors keep their kind across the
 socket, streamed responses (logs, backups, exec) included: `errors.Is` finds `api.ErrNotFound`,
-`api.ErrConflict`, `api.ErrInvalid` and `api.ErrIncompatible` on the client side.
+`api.ErrConflict`, `api.ErrInvalid`, `api.ErrIncompatible`, `api.ErrUnavailable` and
+`api.ErrPermission` on the client side, and `api.ReasonOf` says what a conflict is about
+(`locked`, `interrupted`, `exists`, `port-in-use`) or that a request needs confirmation. The
+package's examples (pkg.go.dev, `go test -run Example ./...`) show a client against a test
+server; `api/apitest` serves a `Backend` for a client's tests. [docs/wire.md](docs/wire.md) is the
+protocol itself, for a client in another language.
 
 Every request carries the API version `Major.Minor` (`api.Version`, header `Karga-Api`). A client
 and a server work together when their Major is the same, whatever their release versions. A minor
 version only adds endpoints and request fields whose zero value keeps the old behaviour (optional
 request fields are `omitempty`, which a test enforces); a newer client still works with an older
-server and gets a message to upgrade it for what it lacks.
+server and gets a message to upgrade it for what it lacks. [COMPATIBILITY.md](COMPATIBILITY.md)
+says what each version may change.
 
 ## Development
 

@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -420,5 +421,23 @@ func TestExposurePaths(t *testing.T) {
 		if got := e.RouteKey(); got != want {
 			t.Errorf("%+v: %q, want %q", e, got, want)
 		}
+	}
+}
+
+// A stored resource of an older apiVersion is converted; one of an unknown apiVersion is refused.
+func TestDecodeStoredConverts(t *testing.T) {
+	conversions["karga.io/v1alpha0"] = func(kind string, spec json.RawMessage) (json.RawMessage, error) {
+		return json.RawMessage(strings.Replace(string(spec), `"picture"`, `"image"`, 1)), nil
+	}
+	t.Cleanup(func() { delete(conversions, "karga.io/v1alpha0") })
+	r, err := DecodeStored([]byte(`{"apiVersion":"karga.io/v1alpha0","kind":"Workload","metadata":{"name":"w"},"spec":{"picture":"redis:7"}}`))
+	if err != nil || r.APIVersion != APIVersion || r.Spec.(*WorkloadSpec).Image != "redis:7" {
+		t.Fatalf("converted: %+v %v", r, err)
+	}
+	if _, err := DecodeStored([]byte(`{"apiVersion":"karga.io/v9","kind":"Workload","metadata":{"name":"w"},"spec":{}}`)); err == nil || !strings.Contains(err.Error(), "a newer karga wrote it") {
+		t.Fatalf("unknown apiVersion: %v", err)
+	}
+	if r, err := DecodeStored([]byte(`{"kind":"Volume","metadata":{"name":"v"},"spec":{}}`)); err != nil || r.APIVersion != APIVersion {
+		t.Fatalf("no apiVersion: %+v %v", r, err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hasankaradmir/karga-sdk/internal/wire"
 	"github.com/hasankaradmir/karga-sdk/resource"
 )
 
@@ -41,6 +42,10 @@ type Reader interface {
 	Diff(ctx context.Context, req DiffRequest) (*RevisionDiff, error)
 	Resources(ctx context.Context, req ReleaseRequest) ([]AppliedResource, error)
 	Events(ctx context.Context, req EventsRequest) ([]Operation, error)
+	// WatchEvents sends the newest req.Limit operations, oldest first, then each one that begins
+	// and, once more, each one sent running when it ends, until ctx ends (nil) or send fails.
+	// PollEvents implements it on Events.
+	WatchEvents(ctx context.Context, req EventsRequest, send func(Operation) error) error
 }
 
 // Streamer moves data in and out of a release's containers.
@@ -61,17 +66,17 @@ type Reconciler interface {
 
 // GatewayAdmin reads the host gateway and changes its settings, as documents only.
 type GatewayAdmin interface {
-	GatewayRoutes(ctx context.Context) ([]Exposed, error)
-	GatewayHealth(ctx context.Context) (State, error)
-	GatewaySettings(ctx context.Context) (Settings, map[string][]string, error)
+	ListGatewayRoutes(ctx context.Context) ([]Exposed, error)
+	GetGatewayHealth(ctx context.Context) (State, error)
+	GetGatewaySettings(ctx context.Context) (GatewaySettings, error)
 	// DiffGateway compares a gateway document (kind Gateway) with the settings the gateway runs
 	// on; it changes nothing. ApplyGateway applies one as a new revision, or keeps the current
-	// revision when anything fails. ExportGateway returns a revision as a document (0: the
-	// current one); GatewayHistory lists the revisions kept, oldest first.
+	// revision when anything fails. GetGateway returns a revision as a document (0: the
+	// current one); ListGatewayHistory lists the revisions kept, oldest first.
 	DiffGateway(ctx context.Context, doc GatewayDocument) (GatewayPlan, error)
 	ApplyGateway(ctx context.Context, req GatewayApplyRequest) (GatewayRevision, error)
-	ExportGateway(ctx context.Context, req GatewayExportRequest) (GatewayDocument, error)
-	GatewayHistory(ctx context.Context) ([]GatewayRevision, error)
+	GetGateway(ctx context.Context, req GatewayGetRequest) (GatewayDocument, error)
+	ListGatewayHistory(ctx context.Context) ([]GatewayRevision, error)
 }
 
 // Remote is a Backend reached over the socket: it also knows the server's version.
@@ -83,63 +88,20 @@ type Remote interface {
 // DefaultSocket is where karga-server listens unless --socket or KARGA_SOCKET say otherwise.
 const DefaultSocket = "/run/karga/karga.sock"
 
-// Request and response bodies of the endpoints that need more than the releases types.
-type (
-	// deployRequest is the body of an install, upgrade or rollback; Package is the package as a .tgz.
-	deployRequest[Req any] struct {
-		Request Req    `json:"request"`
-		Package []byte `json:"package,omitempty"`
-	}
-	// deployLine is one line of a deploy response: progress events, then the outcome.
-	deployLine struct {
-		Event  *Event        `json:"event,omitempty"`
-		Result *Result       `json:"result,omitempty"`
-		Volume *VolumeResult `json:"volume,omitempty"`
-		Error  string        `json:"error,omitempty"`
-		Code   string        `json:"code,omitempty"`
-		Done   bool          `json:"done,omitempty"`
-	}
-	execRequest struct {
-		Release  string   `json:"release"`
-		Workload string   `json:"workload"`
-		Cmd      []string `json:"cmd"`
-		TTY      bool     `json:"tty,omitempty"`
-		Stdin    bool     `json:"stdin,omitempty"`
-		Width    uint     `json:"width,omitempty"`
-		Height   uint     `json:"height,omitempty"`
-	}
-	gatewaySettings struct {
-		Settings Settings            `json:"settings"`
-		Users    map[string][]string `json:"users"`
-	}
-	errorResponse struct {
-		Error string `json:"error"`
-		Code  string `json:"code,omitempty"`
-	}
-)
-
-// trailerError and trailerCode carry an error that happened after a streamed response started:
-// its message and its kind.
-const (
-	trailerError = "X-Karga-Error"
-	trailerCode  = "X-Karga-Error-Code"
-	// trailerResult carries the JSON result of a streamed operation (a volume backup's).
-	trailerResult = "X-Karga-Result"
-)
+// deployLine is the client's view of a deploy response's lines.
+type deployLine = wire.DeployLine[Event, Result, VolumeResult]
 
 // The API version is Major.Minor. A karga CLI and a karga-server work together when their Major is
 // the same, whatever their release versions. A minor version only adds: new endpoints, and new
 // request fields whose zero value keeps the old behaviour. A newer client still works with an older
 // server of the same Major; what the server lacks fails with a message to upgrade it.
 const (
-	Major = 5
+	Major = 6
 	Minor = 0
 )
 
 // Version is the API version this package speaks: Major.Minor.
-const Version = "5.0"
-
-const apiHeader = "Karga-Api"
+const Version = "6.0"
 
 // ServerVersion is what karga-server reports about itself.
 type ServerVersion struct {

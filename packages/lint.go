@@ -5,8 +5,8 @@ import (
 	"fmt"
 )
 
-// LintReleaseName is the release name used when lint renders a package.
-const LintReleaseName = "lint"
+// lintReleaseName is the release name used when lint renders a package.
+const lintReleaseName = "lint"
 
 // Lint loads and renders the package at path and returns every problem found, and the warnings of
 // a package without problems (Manifest.Warnings).
@@ -16,7 +16,7 @@ func Lint(path string, opts Options) (problems, warnings []string) {
 		return flatten(err), nil
 	}
 	if opts.ReleaseName == "" {
-		opts.ReleaseName = LintReleaseName
+		opts.ReleaseName = lintReleaseName
 	}
 	m, err := Render(p, opts)
 	if err != nil {

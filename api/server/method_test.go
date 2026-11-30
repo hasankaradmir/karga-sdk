@@ -1,4 +1,4 @@
-package api
+package server
 
 import (
 	"encoding/json"
@@ -6,24 +6,27 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/hasankaradmir/karga-sdk/api"
+	"github.com/hasankaradmir/karga-sdk/internal/wire"
 )
 
 // A known path asked with another method gets 405 and the method to use; an unknown path keeps
 // "upgrade karga-server", for a client newer than the server.
 func TestWrongMethodIsNotAnOldServer(t *testing.T) {
-	h := NewServer(&execCtx{}, "dev", Options{})
-	ask := func(method, path string) (*httptest.ResponseRecorder, errorResponse) {
+	h := New(&execCtx{}, "dev", Options{})
+	ask := func(method, path string) (*httptest.ResponseRecorder, wire.ErrorResponse) {
 		r := httptest.NewRequest(method, path, nil)
-		r.Header.Set(apiHeader, Version)
+		r.Header.Set(wire.Header, api.Version)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		var e errorResponse
+		var e wire.ErrorResponse
 		_ = json.NewDecoder(w.Body).Decode(&e)
 		return w, e
 	}
-	w, e := ask(http.MethodGet, "/v1/list")
+	w, e := ask(http.MethodGet, "/v1/release/list")
 	if w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != http.MethodPost ||
-		!strings.Contains(e.Error, "use POST for /v1/list") || strings.Contains(e.Error, "upgrade") {
+		!strings.Contains(e.Error, "use POST for /v1/release/list") || strings.Contains(e.Error, "upgrade") {
 		t.Fatalf("GET /v1/list: %d %q %+v", w.Code, w.Header().Get("Allow"), e)
 	}
 	if _, e := ask(http.MethodPost, "/v1/no-such-thing"); !strings.Contains(e.Error, "does not know /v1/no-such-thing; upgrade karga-server") {

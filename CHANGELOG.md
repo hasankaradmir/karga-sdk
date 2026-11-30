@@ -14,6 +14,19 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   `GatewayListenerRequest`, `Listener.Validate`). A client of API 4 gets `incompatible`.
 
 ### Added
+- `docs/wire.md`: the protocol (endpoints, answers, errors) for a client in another language; a test
+  keeps its endpoint list the server's. Examples for `packages.Render`, `resource.Decode`,
+  `api.Client` and `api.ReasonOf`. The `revive` linter keeps every exported name documented.
+- `Reader.WatchEvents` (`/v1/release/events/watch`, JSON lines): the newest operations, then each one
+  that begins and, once more, each one that ends. `api.PollEvents` implements it on `Events`.
+- Client options: `api.NewClient(socket, opts...)` with `WithHTTPClient`, `WithTimeout` (bounds the
+  calls that only read), `WithUserAgent` (default `karga-sdk/<API version>`) and `FromEnv`
+  (`KARGA_SOCKET` when no socket is given; `""` is `DefaultSocket`). `Client.Socket` and
+  `Client.Close`.
+- `resource.RestartPolicies`, `resource.Protocols` and `resource.ValidPort`: the sets a Workload is
+  checked against, which karga-server checks its runtime requests against too.
+- The template functions are a snapshot (`internal/renderer/testdata/funcs.txt`): a sprig upgrade
+  that adds one fails the tests until it is allowed or denied.
 - API 4.2: `GatewayPlan.Revision`, the revision of the settings in force a gateway diff compares
   with, and `GatewayApplyRequest.ExpectRevision`: the server refuses the apply (`ErrConflict`) when
   the settings are no longer at that revision, so a change agreed to on one diff cannot land on
@@ -63,6 +76,43 @@ All notable changes are listed here, newest first ([Keep a Changelog](https://ke
   tests of API clients.
 
 ### Changed
+- The SDK needs Go 1.26 (was 1.27.4): it supports the last two Go releases, and CI tests both
+  (COMPATIBILITY.md).
+- `resource.DecodeStored` converts a stored resource of an older apiVersion through a registered
+  conversion and refuses one this SDK does not know (a newer karga's), instead of ignoring the
+  apiVersion. `packages.APIVersion` is Package.yaml's own constant (the same value), no longer the
+  resources'.
+- **API 6.0 (breaking):** an install or upgrade is a `multipart/form-data` request: its `request` part,
+  then the package archive as is (`package`), which the server writes to its temporary file as it
+  reads it; the archive no longer travels base64-encoded inside JSON (`wire.DeployRequest` has no
+  `Package`).
+- **API 6.0 (breaking, Go only):** the HTTP handler moved to `api/server`: `api.NewServer`,
+  `api.Options` and `api.ClientContext` are `server.New`, `server.Options` and
+  `server.ClientContext`. A client importing `api` no longer builds the server. `api.KindCode` gives
+  a server the wire code and status of an error's kind.
+- **API 6.0 (breaking):** paths are `/v1/<noun>/<verb>`, named as the CLI's commands, and
+  `Backend`'s methods follow them:
+
+  | API 5 | API 6 |
+  |---|---|
+  | `/v1/version` | `/v1/server/version` |
+  | `/v1/install` ... `/v1/resume`, `/v1/logs`, `/v1/exec` | `/v1/release/install` ... `/v1/release/exec` |
+  | `/v1/gateway/export`, `ExportGateway`, `GatewayExportRequest` | `/v1/gateway/get`, `GetGateway`, `GatewayGetRequest` |
+  | `GatewayRoutes`, `GatewayHealth`, `GatewayHistory` | `ListGatewayRoutes`, `GetGatewayHealth`, `ListGatewayHistory` |
+  | `GatewaySettings() (Settings, map[string][]string, error)` | `GetGatewaySettings() (GatewaySettings, error)` |
+
+- **API 6.0 (breaking, Go only):** the views' statuses have types: `ReleaseStatus`, `RevisionStatus`,
+  `OperationStatus`, `OperationType` (new constants `OpInstall` ... `OpVolumeRestore`), `StepStatus`
+  (`StepDone`, `StepFailed`, `StepKept`), `Action`, `DesiredState`, `ActualState`, `Health` and
+  `Protocol`; the constants are of those types. The JSON is the same.
+- **API 6.0 (breaking):** errors carry a reason. `api.Error` (exported) has the error's `Kind`
+  (`errors.Is` still finds `ErrNotFound`, `ErrConflict`, ...), its wire `Code` (kept when this client
+  does not know it) and `Reason`: `locked`, `interrupted`, `exists`, `port-in-use`,
+  `needs-confirmation` (`api.ReasonOf`; servers mark errors with `api.WithReason`). New kinds
+  `ErrUnavailable` (the server cannot reach its runtime, 503) and `ErrPermission` (403).
+  `Options.Classify` may return its kind with a reason (`WithReason`). A CLI of API 5 is refused.
+- `packages.Set` is the values engine's own type (an alias), so render no longer copies the sets.
+  `packages.LintReleaseName` is no longer exported.
 - API 4.0. Volume backups stop the workloads writing to the volume by default (`VolumeBackupRequest.Live`
   replaces `Stop`); a restore replaces the volume's files (`Merge` writes over them, as before) and keeps
   a restore point unless `NoRestorePoint`. `RestoreVolume` and `UndoRestoreVolume` stream progress

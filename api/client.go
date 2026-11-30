@@ -9,28 +9,96 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"mime/multipart"
 	"net"
 	"net/http"
+	"net/textproto"
 	"os"
+	"time"
 
 	"github.com/hasankaradmir/karga-sdk/internal/archive"
+	"github.com/hasankaradmir/karga-sdk/internal/wire"
 	"github.com/hasankaradmir/karga-sdk/resource"
 )
 
 // Client talks to karga-server on a unix socket. It implements Remote.
 type Client struct {
-	socket string
-	hc     *http.Client
+	socket    string
+	hc        *http.Client
+	timeout   time.Duration // of the calls that only read (WithTimeout)
+	userAgent string
 }
 
 var _ Remote = (*Client)(nil)
 
-// NewClient returns a client for the server listening on socket.
-func NewClient(socket string) *Client {
-	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+// Option configures a Client.
+type Option func(*Client)
+
+// WithHTTPClient makes the client send its requests with hc. Its transport, when an
+// *http.Transport, is copied and dials the socket; another RoundTripper is used as it is.
+func WithHTTPClient(hc *http.Client) Option { return func(c *Client) { c.hc = hc } }
+
+// WithTimeout bounds each call that only reads (List, Status, the gateway's reads, ...); 0, the
+// default, does not. Deployments, uninstalls, streams and exec run as long as their context lets
+// them.
+func WithTimeout(d time.Duration) Option { return func(c *Client) { c.timeout = d } }
+
+// WithUserAgent names the client in its requests' User-Agent (default "karga-sdk/<API version>").
+func WithUserAgent(ua string) Option { return func(c *Client) { c.userAgent = ua } }
+
+// FromEnv takes the socket from KARGA_SOCKET when NewClient was given none.
+func FromEnv() Option {
+	return func(c *Client) {
+		if s := os.Getenv("KARGA_SOCKET"); c.socket == "" && s != "" {
+			c.socket = s
+		}
 	}
-	return &Client{socket: socket, hc: &http.Client{Transport: &http.Transport{DialContext: dial, DisableCompression: true}}}
+}
+
+// NewClient returns a client for the server listening on socket ("": DefaultSocket, or what
+// FromEnv finds).
+func NewClient(socket string, opts ...Option) *Client {
+	c := &Client{socket: socket, userAgent: "karga-sdk/" + Version}
+	for _, o := range opts {
+		o(c)
+	}
+	if c.socket == "" {
+		c.socket = DefaultSocket
+	}
+	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", c.socket)
+	}
+	switch t := c.hcTransport(); {
+	case c.hc == nil:
+		c.hc = &http.Client{Transport: &http.Transport{DialContext: dial, DisableCompression: true}}
+	case t != nil:
+		t = t.Clone()
+		t.DialContext, t.DisableCompression = dial, true
+		hc := *c.hc
+		hc.Transport = t
+		c.hc = &hc
+	}
+	return c
+}
+
+func (c *Client) hcTransport() *http.Transport {
+	if c.hc == nil {
+		return nil
+	}
+	if c.hc.Transport == nil {
+		return http.DefaultTransport.(*http.Transport)
+	}
+	t, _ := c.hc.Transport.(*http.Transport)
+	return t
+}
+
+// Socket is the socket the client connects to.
+func (c *Client) Socket() string { return c.socket }
+
+// Close closes the client's idle connections.
+func (c *Client) Close() error {
+	c.hc.CloseIdleConnections()
+	return nil
 }
 
 func (c *Client) post(ctx context.Context, path string, body io.Reader, header http.Header) (*http.Response, error) {
@@ -41,7 +109,8 @@ func (c *Client) post(ctx context.Context, path string, body io.Reader, header h
 	for k, v := range header {
 		req.Header[k] = v
 	}
-	req.Header.Set(apiHeader, Version)
+	req.Header.Set(wire.Header, Version)
+	req.Header.Set("User-Agent", c.userAgent)
 	resp, err := c.hc.Do(req)
 	if err != nil {
 		var op *net.OpError
@@ -55,11 +124,11 @@ func (c *Client) post(ctx context.Context, path string, body io.Reader, header h
 	}
 	if resp.StatusCode >= 400 {
 		defer func() { _ = resp.Body.Close() }()
-		var e errorResponse
+		var e wire.ErrorResponse
 		if err := json.NewDecoder(resp.Body).Decode(&e); err != nil || e.Error == "" {
 			return nil, fmt.Errorf("karga-server: %s", resp.Status)
 		}
-		return nil, remote(e.Error, e.Code)
+		return nil, remote(e.Error, e.Code, Reason(e.Reason))
 	}
 	return resp, nil
 }
@@ -88,6 +157,16 @@ func call[Out any](ctx context.Context, c *Client, path string, in any) (Out, er
 }
 
 // do is call for operations that answer nothing.
+// read is call for a call that only reads: it is bounded by WithTimeout.
+func read[Out any](ctx context.Context, c *Client, path string, in any) (Out, error) {
+	if c.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, c.timeout)
+		defer cancel()
+	}
+	return call[Out](ctx, c, path, in)
+}
+
 func do(ctx context.Context, c *Client, path string, in any) error {
 	_, err := call[struct{}](ctx, c, path, in)
 	return err
@@ -95,11 +174,10 @@ func do(ctx context.Context, c *Client, path string, in any) error {
 
 // Version returns the server's version.
 func (c *Client) Version(ctx context.Context) (ServerVersion, error) {
-	return call[ServerVersion](ctx, c, "/v1/version", struct{}{})
+	return read[ServerVersion](ctx, c, "/v1/server/version", struct{}{})
 }
 
-// maxPackageArchive bounds a package archive the client sends: it travels base64-encoded in a
-// request of at most 64 MiB.
+// maxPackageArchive bounds a package archive the client sends.
 const maxPackageArchive = 32 << 20
 
 // packPackage reads a package directory or archive for the server.
@@ -122,12 +200,23 @@ func packPackage(path string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func (c *Client) deploy(ctx context.Context, path string, req any, progress func(Event)) (*Result, error) {
+// deploy sends an install, upgrade (pkg, the package archive, as a multipart request) or rollback
+// (pkg nil, as JSON) and follows its progress.
+func (c *Client) deploy(ctx context.Context, path string, req any, pkg []byte, progress func(Event)) (*Result, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.post(ctx, path, bytes.NewReader(body), nil)
+	var in io.Reader = bytes.NewReader(body)
+	var header http.Header
+	if pkg != nil {
+		pr, pw := io.Pipe()
+		mw := multipart.NewWriter(pw)
+		header = http.Header{"Content-Type": {mw.FormDataContentType()}}
+		go func() { pw.CloseWithError(writeDeploy(mw, body, pkg)) }()
+		in = pr
+	}
+	resp, err := c.post(ctx, path, in, header)
 	if err != nil {
 		return nil, err
 	}
@@ -136,6 +225,24 @@ func (c *Client) deploy(ctx context.Context, path string, req any, progress func
 		return nil, fmt.Errorf("%w: %w", ErrDetached, ctx.Err())
 	}
 	return line.Result, err
+}
+
+// writeDeploy writes a multipart deploy request: the request, then the package archive.
+func writeDeploy(mw *multipart.Writer, request, pkg []byte) error {
+	w, err := mw.CreateFormField("request")
+	if err == nil {
+		_, err = w.Write(request)
+	}
+	if err == nil {
+		w, err = mw.CreatePart(textproto.MIMEHeader{
+			"Content-Disposition": {`form-data; name="package"; filename="package.tgz"`},
+			"Content-Type":        {"application/gzip"},
+		})
+	}
+	if err == nil {
+		_, err = w.Write(pkg)
+	}
+	return errors.Join(err, mw.Close())
 }
 
 // follow reads the progress lines of a deploy response until its outcome, the last line.
@@ -154,7 +261,7 @@ func (c *Client) follow(resp *http.Response, progress func(Event)) (deployLine, 
 		}
 		if l.Done {
 			if l.Error != "" {
-				return l, remote(l.Error, l.Code)
+				return l, remote(l.Error, l.Code, Reason(l.Reason))
 			}
 			return l, nil
 		}
@@ -189,7 +296,7 @@ func (c *Client) Install(ctx context.Context, req InstallRequest, progress func(
 	if err != nil {
 		return nil, err
 	}
-	return c.deploy(ctx, "/v1/install", deployRequest[InstallRequest]{Request: req, Package: pkg}, progress)
+	return c.deploy(ctx, "/v1/release/install", wire.DeployRequest[InstallRequest]{Request: req}, pkg, progress)
 }
 
 // Upgrade implements Backend.
@@ -198,33 +305,33 @@ func (c *Client) Upgrade(ctx context.Context, req UpgradeRequest, progress func(
 	if err != nil {
 		return nil, err
 	}
-	return c.deploy(ctx, "/v1/upgrade", deployRequest[UpgradeRequest]{Request: req, Package: pkg}, progress)
+	return c.deploy(ctx, "/v1/release/upgrade", wire.DeployRequest[UpgradeRequest]{Request: req}, pkg, progress)
 }
 
 // Rollback implements Backend.
 func (c *Client) Rollback(ctx context.Context, req RollbackRequest, progress func(Event)) (*Result, error) {
-	return c.deploy(ctx, "/v1/rollback", deployRequest[RollbackRequest]{Request: req}, progress)
+	return c.deploy(ctx, "/v1/release/rollback", wire.DeployRequest[RollbackRequest]{Request: req}, nil, progress)
 }
 
 // Uninstall implements Backend.
 func (c *Client) Uninstall(ctx context.Context, req UninstallRequest) (*Result, error) {
-	return call[*Result](ctx, c, "/v1/uninstall", req)
+	return call[*Result](ctx, c, "/v1/release/uninstall", req)
 }
 
 // List implements Backend.
 func (c *Client) List(ctx context.Context) ([]Release, error) {
-	return call[[]Release](ctx, c, "/v1/list", struct{}{})
+	return read[[]Release](ctx, c, "/v1/release/list", struct{}{})
 }
 
 // History implements Backend.
 func (c *Client) History(ctx context.Context, req ReleaseRequest) ([]Revision, error) {
-	return call[[]Revision](ctx, c, "/v1/history", req)
+	return read[[]Revision](ctx, c, "/v1/release/history", req)
 }
 
 // Values implements Backend. Numbers keep their kind: an integer comes back an int64, not a
 // float64 that YAML would print as 1e+06.
 func (c *Client) Values(ctx context.Context, req ValuesRequest) (map[string]any, error) {
-	raw, err := call[json.RawMessage](ctx, c, "/v1/values", req)
+	raw, err := read[json.RawMessage](ctx, c, "/v1/release/values", req)
 	if err != nil {
 		return nil, err
 	}
@@ -261,12 +368,12 @@ func numbers(v any) any {
 
 // Notes implements Backend.
 func (c *Client) Notes(ctx context.Context, req RevisionRequest) (string, error) {
-	return call[string](ctx, c, "/v1/notes", req)
+	return read[string](ctx, c, "/v1/release/notes", req)
 }
 
 // Manifest implements Backend.
 func (c *Client) Manifest(ctx context.Context, req RevisionRequest) ([]resource.Resource, error) {
-	docs, err := call[[]json.RawMessage](ctx, c, "/v1/manifest", req)
+	docs, err := read[[]json.RawMessage](ctx, c, "/v1/release/manifest", req)
 	if err != nil {
 		return nil, err
 	}
@@ -283,35 +390,75 @@ func (c *Client) Manifest(ctx context.Context, req RevisionRequest) ([]resource.
 
 // Status implements Backend.
 func (c *Client) Status(ctx context.Context, req ReleaseRequest) (*StatusReport, error) {
-	return call[*StatusReport](ctx, c, "/v1/status", req)
+	return read[*StatusReport](ctx, c, "/v1/release/status", req)
 }
 
 // Diff implements Backend.
 func (c *Client) Diff(ctx context.Context, req DiffRequest) (*RevisionDiff, error) {
-	return call[*RevisionDiff](ctx, c, "/v1/diff", req)
+	return read[*RevisionDiff](ctx, c, "/v1/release/diff", req)
 }
 
 // Resources implements Backend.
 func (c *Client) Resources(ctx context.Context, req ReleaseRequest) ([]AppliedResource, error) {
-	return call[[]AppliedResource](ctx, c, "/v1/resources", req)
+	return read[[]AppliedResource](ctx, c, "/v1/release/resources", req)
 }
 
 // Events implements Backend.
 func (c *Client) Events(ctx context.Context, req EventsRequest) ([]Operation, error) {
-	return call[[]Operation](ctx, c, "/v1/events", req)
+	return read[[]Operation](ctx, c, "/v1/release/events", req)
+}
+
+// WatchEvents implements Backend: fn gets each operation the server sends until ctx ends (nil), fn
+// fails (its error) or the server stops (ErrDisconnected, or the error it sent).
+func (c *Client) WatchEvents(ctx context.Context, req EventsRequest, fn func(Operation) error) error {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return err
+	}
+	resp, err := c.post(ctx, "/v1/release/events/watch", bytes.NewReader(body), nil)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64<<10), maxLine)
+	for sc.Scan() {
+		var l wire.EventLine[Operation]
+		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
+			return fmt.Errorf("karga-server: %w", err)
+		}
+		if l.Error != "" {
+			return remote(l.Error, l.Code, Reason(l.Reason))
+		}
+		if l.Operation != nil {
+			if err := fn(*l.Operation); err != nil {
+				return err
+			}
+		}
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	if err := sc.Err(); err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return fmt.Errorf("%w: %w", ErrDisconnected, err)
+	}
+	return ErrDisconnected
 }
 
 // Reconcile implements Backend.
 func (c *Client) Reconcile(ctx context.Context, req ReconcileRequest) (*ReconcileResult, error) {
-	return call[*ReconcileResult](ctx, c, "/v1/reconcile", req)
+	return call[*ReconcileResult](ctx, c, "/v1/release/reconcile", req)
 }
 
 // Pause implements Backend.
 func (c *Client) Pause(ctx context.Context, req ReleaseRequest) error {
-	return do(ctx, c, "/v1/pause", req)
+	return do(ctx, c, "/v1/release/pause", req)
 }
 
 // Resume implements Backend.
 func (c *Client) Resume(ctx context.Context, req ReleaseRequest) error {
-	return do(ctx, c, "/v1/resume", req)
+	return do(ctx, c, "/v1/release/resume", req)
 }

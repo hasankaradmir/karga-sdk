@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+
+	"github.com/hasankaradmir/karga-sdk/internal/wire"
 )
 
 // download copies a streamed response to w and returns the error the server put in its trailer,
@@ -30,15 +32,15 @@ func (c *Client) download(ctx context.Context, path string, in any, w io.Writer)
 		}
 		return nil, transportErr(ctx, err)
 	}
-	if msg := resp.Trailer.Get(trailerError); msg != "" {
-		return resp.Trailer, remote(msg, resp.Trailer.Get(trailerCode))
+	if msg := resp.Trailer.Get(wire.TrailerError); msg != "" {
+		return resp.Trailer, remote(msg, resp.Trailer.Get(wire.TrailerCode), Reason(resp.Trailer.Get(wire.TrailerReason)))
 	}
 	return resp.Trailer, nil
 }
 
 // Logs implements Backend.
 func (c *Client) Logs(ctx context.Context, req LogsRequest, w io.Writer) error {
-	_, err := c.download(ctx, "/v1/logs", req, w)
+	_, err := c.download(ctx, "/v1/release/logs", req, w)
 	return err
 }
 
@@ -50,7 +52,7 @@ func (c *Client) BackupVolume(ctx context.Context, req VolumeBackupRequest, w io
 		return nil, fmt.Errorf("%w: %w", ErrDetached, ctx.Err())
 	}
 	var res *VolumeResult
-	if raw := trailer.Get(trailerResult); raw != "" {
+	if raw := trailer.Get(wire.TrailerResult); raw != "" {
 		res = new(VolumeResult)
 		if jerr := json.Unmarshal([]byte(raw), res); jerr != nil {
 			return nil, errors.Join(err, fmt.Errorf("karga-server: result: %w", jerr))

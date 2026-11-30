@@ -2,8 +2,16 @@ version: "2"
 
 linters:
   enable:
+    - exhaustive
     - depguard
+    - revive
   settings:
+    revive:
+      rules: # every exported name is documented, as pkg.go.dev shows it
+        - name: exported
+        - name: package-comments
+    exhaustive:
+      default-signifies-exhaustive: true # a default is a decision, not a gap
     depguard:
       rules:
         # The SDK (wire contract, package format) is shared by the CLI and the server: it must not

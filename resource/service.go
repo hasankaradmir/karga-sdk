@@ -160,14 +160,14 @@ func (s *ServiceSpec) validate() error {
 			errs = append(errs, fmt.Errorf("spec.ports[%d].name: %q is used twice", i, p.Name))
 		}
 		names[p.Name] = true
-		if p.Port < 1 || p.Port > 65535 {
+		if !ValidPort(p.Port) {
 			errs = append(errs, fmt.Errorf("spec.ports[%d].port: %d out of range 1-65535", i, p.Port))
 		}
 		if numbers[p.Port] {
 			errs = append(errs, fmt.Errorf("spec.ports[%d].port: %d is used twice", i, p.Port))
 		}
 		numbers[p.Port] = true
-		if n, err := strconv.Atoi(p.TargetPort); err == nil && (n < 1 || n > 65535) {
+		if n, err := strconv.Atoi(p.TargetPort); err == nil && !ValidPort(n) {
 			errs = append(errs, fmt.Errorf("spec.ports[%d].targetPort: %d out of range 1-65535", i, n))
 		}
 	}

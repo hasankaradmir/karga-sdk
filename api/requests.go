@@ -151,13 +151,13 @@ func (r GatewayApplyRequest) Validate() error {
 	return errors.Join(r.GatewayDocument.Validate(), oneLine("source", r.Source, MaxSource), nonNegative("expectRevision", r.ExpectRevision))
 }
 
-// GatewayExportRequest names a revision of the gateway settings (0: the current one).
-type GatewayExportRequest struct {
+// GatewayGetRequest names a revision of the gateway settings (0: the current one).
+type GatewayGetRequest struct {
 	Revision int `json:"revision,omitempty"`
 }
 
 // Validate checks the revision.
-func (r GatewayExportRequest) Validate() error { return nonNegative("revision", r.Revision) }
+func (r GatewayGetRequest) Validate() error { return nonNegative("revision", r.Revision) }
 
 // Validate checks the release name.
 func (r InstallRequest) Validate() error {
@@ -195,7 +195,7 @@ func confirmed(risk string, ok bool) error {
 	if risk == "" || ok {
 		return nil
 	}
-	return fmt.Errorf("confirmation needed: %s", risk)
+	return WithReason(fmt.Errorf("confirmation needed: %s", risk), ReasonNeedsConfirmation)
 }
 
 // ValidateStrategy checks a strategy that overrides every workload's updateStrategy: recreate,
@@ -335,19 +335,6 @@ func nonNegative(field string, n int) error {
 func dnsLabel(field, s string) error {
 	if !resource.IsDNSLabel(s) {
 		return fmt.Errorf("%s: %q must be a DNS label (lowercase letters, digits and '-')", field, s)
-	}
-	return nil
-}
-
-// validator is a request the server checks before passing it on.
-type validator interface{ Validate() error }
-
-// validate checks req if it is a validator; the error is ErrInvalid.
-func validate(req any) error {
-	if v, ok := req.(validator); ok {
-		if err := v.Validate(); err != nil {
-			return fmt.Errorf("%w: %w", ErrInvalid, err)
-		}
 	}
 	return nil
 }

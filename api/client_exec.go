@@ -10,17 +10,19 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/hasankaradmir/karga-sdk/internal/wire"
 )
 
 // Exec implements Backend: the connection is upgraded and the streams travel as frames.
 func (c *Client) Exec(ctx context.Context, req ExecRequest) (int, error) {
 	opts := req.ExecOptions
-	body, err := json.Marshal(execRequest{Release: req.Release, Workload: req.Workload, Cmd: opts.Cmd, TTY: opts.TTY,
+	body, err := json.Marshal(wire.ExecRequest{Release: req.Release, Workload: req.Workload, Cmd: opts.Cmd, TTY: opts.TTY,
 		Stdin: opts.Stdin != nil, Width: opts.Width, Height: opts.Height})
 	if err != nil {
 		return -1, err
 	}
-	resp, err := c.post(ctx, "/v1/exec", bytes.NewReader(body), http.Header{"Connection": {"Upgrade"}, "Upgrade": {"karga-exec"}})
+	resp, err := c.post(ctx, "/v1/release/exec", bytes.NewReader(body), http.Header{"Connection": {"Upgrade"}, "Upgrade": {"karga-exec"}})
 	if err != nil {
 		return -1, err
 	}
@@ -30,17 +32,17 @@ func (c *Client) Exec(ctx context.Context, req ExecRequest) (int, error) {
 		return -1, fmt.Errorf("karga-server: exec: %s", resp.Status)
 	}
 	defer func() { _ = conn.Close() }()
-	out := &frameWriter{w: conn}
+	out := &wire.FrameWriter{W: conn}
 	if opts.Stdin != nil {
 		go func() {
-			_, _ = io.Copy(out.stream(frameStdin), opts.Stdin)
-			_ = out.frame(frameStdinEOF, nil)
+			_, _ = io.Copy(out.Stream(wire.FrameStdin), opts.Stdin)
+			_ = out.Frame(wire.FrameStdinEOF, nil)
 		}()
 	}
 	if opts.Resize != nil {
 		go func() {
 			for size := range opts.Resize {
-				if out.frame(frameResize, resizePayload(size[0], size[1])) != nil {
+				if out.Frame(wire.FrameResize, wire.ResizePayload(size[0], size[1])) != nil {
 					return
 				}
 			}
@@ -62,7 +64,7 @@ func execOutput(ctx context.Context, conn io.Reader, stdout, stderr io.Writer) (
 		stderr = io.Discard
 	}
 	for {
-		typ, p, err := readFrame(conn)
+		typ, p, err := wire.ReadFrame(conn)
 		if err != nil && ctx.Err() == nil { // no exit frame: the server went away
 			err = transportErr(ctx, err)
 		}
@@ -73,18 +75,18 @@ func execOutput(ctx context.Context, conn io.Reader, stdout, stderr io.Writer) (
 			return -1, fmt.Errorf("exec: %w", err)
 		}
 		switch typ {
-		case frameStdout:
+		case wire.FrameStdout:
 			_, _ = stdout.Write(p)
-		case frameStderr:
+		case wire.FrameStderr:
 			_, _ = stderr.Write(p)
-		case frameExit:
+		case wire.FrameExit:
 			return strconv.Atoi(strings.TrimSpace(string(p)))
-		case frameError:
-			var e errorResponse
+		case wire.FrameError:
+			var e wire.ErrorResponse
 			if json.Unmarshal(p, &e) != nil {
 				return -1, errors.New(string(p))
 			}
-			return -1, remote(e.Error, e.Code)
+			return -1, remote(e.Error, e.Code, Reason(e.Reason))
 		}
 	}
 }
