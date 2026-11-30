@@ -1,6 +1,6 @@
 # The wire protocol (API 6.0)
 
-karga-server serves HTTP/1.1 on a unix socket (`/run/karga/karga.sock` by default). Every request is
+karga-agent serves HTTP/1.1 on a unix socket (`/run/karga/karga.sock` by default). Every request is
 a `POST`, carries `Karga-Api: <Major>.<Minor>` and a JSON body (an install's or upgrade's is
 `multipart/form-data`). A client and a server work together when their Major is the same;
 [COMPATIBILITY.md](../COMPATIBILITY.md) says what a Minor may add. Package `api` is the Go client;
@@ -42,7 +42,7 @@ nothing else needs this page.
 | `/v1/gateway/history` | `ListGatewayHistory` | `{}` | `[]GatewayRevision` |
 
 A field the server does not know, or a path, is refused as `incompatible` ("upgrade
-karga-server"); a client ignores answer fields it does not know.
+karga-agent"); a client ignores answer fields it does not know.
 
 ## Answers
 

@@ -44,7 +44,7 @@ func serve(b api.Backend) (string, func()) {
 	return sock, func() { _ = l.Close(); _ = os.RemoveAll(dir) }
 }
 
-// A client of karga-server: errors keep their kind across the socket.
+// A client of karga-agent: errors keep their kind across the socket.
 func ExampleClient() {
 	sock, stop := serve(shop{})
 	defer stop()

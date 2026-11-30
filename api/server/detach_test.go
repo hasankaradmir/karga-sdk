@@ -98,7 +98,7 @@ func TestAPIVersionContract(t *testing.T) {
 		return resp.StatusCode, e.Error
 	}
 	newer := fmt.Sprintf("%d.0", api.Major+1)
-	if code, msg := post(newer); code != http.StatusBadRequest || !strings.HasSuffix(msg, "karga speaks API "+newer+", karga-server API "+api.Version+": upgrade karga-server") {
+	if code, msg := post(newer); code != http.StatusBadRequest || !strings.HasSuffix(msg, "karga speaks API "+newer+", karga-agent API "+api.Version+": upgrade karga-agent") {
 		t.Fatalf("newer client: %d %q", code, msg)
 	}
 	if code, msg := post("1"); code != http.StatusBadRequest || !strings.HasSuffix(msg, "upgrade karga") {

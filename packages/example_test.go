@@ -7,7 +7,7 @@ import (
 	"github.com/hasankaradmir/karga-sdk/packages"
 )
 
-// Render a package as karga-server does, without a server: what `karga template` prints.
+// Render a package as karga-agent does, without a server: what `karga template` prints.
 func ExampleRender() {
 	p, err := packages.Load("../examples/redis")
 	if err != nil {

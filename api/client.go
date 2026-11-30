@@ -21,7 +21,7 @@ import (
 	"github.com/hasankaradmir/karga-sdk/resource"
 )
 
-// Client talks to karga-server on a unix socket. It implements Remote.
+// Client talks to karga-agent on a unix socket. It implements Remote.
 type Client struct {
 	socket    string
 	hc        *http.Client
@@ -118,7 +118,7 @@ func (c *Client) post(ctx context.Context, path string, body io.Reader, header h
 			if errors.Is(err, fs.ErrPermission) {
 				return nil, fmt.Errorf("%w on %s", fs.ErrPermission, c.socket)
 			}
-			return nil, fmt.Errorf("%w (no server on %s): start it with 'sudo systemctl start karga-server'", ErrNotRunning, c.socket)
+			return nil, fmt.Errorf("%w (no server on %s): start it with 'sudo systemctl start karga-agent'", ErrNotRunning, c.socket)
 		}
 		return nil, transportErr(ctx, err)
 	}
@@ -126,7 +126,7 @@ func (c *Client) post(ctx context.Context, path string, body io.Reader, header h
 		defer func() { _ = resp.Body.Close() }()
 		var e wire.ErrorResponse
 		if err := json.NewDecoder(resp.Body).Decode(&e); err != nil || e.Error == "" {
-			return nil, fmt.Errorf("karga-server: %s", resp.Status)
+			return nil, fmt.Errorf("karga-agent: %s", resp.Status)
 		}
 		return nil, remote(e.Error, e.Code, Reason(e.Reason))
 	}
@@ -254,7 +254,7 @@ func (c *Client) follow(resp *http.Response, progress func(Event)) (deployLine, 
 	for sc.Scan() {
 		var l deployLine
 		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
-			return deployLine{}, fmt.Errorf("karga-server: %w", err)
+			return deployLine{}, fmt.Errorf("karga-agent: %w", err)
 		}
 		if l.Event != nil && progress != nil {
 			progress(*l.Event)
@@ -267,14 +267,14 @@ func (c *Client) follow(resp *http.Response, progress func(Event)) (deployLine, 
 		}
 	}
 	if err := sc.Err(); errors.Is(err, bufio.ErrTooLong) {
-		return deployLine{}, fmt.Errorf("karga-server: a progress line is longer than %d bytes", maxLine)
+		return deployLine{}, fmt.Errorf("karga-agent: a progress line is longer than %d bytes", maxLine)
 	} else if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return deployLine{}, fmt.Errorf("%w: %w", ErrDisconnected, err)
 	}
 	return deployLine{}, ErrDisconnected
 }
 
-// transportErr says what a failed exchange with karga-server means: the caller stopped it (Ctrl-C)
+// transportErr says what a failed exchange with karga-agent means: the caller stopped it (Ctrl-C)
 // after the request went out, so what it asked for goes on (ErrDetached); or the server went away
 // (ErrDisconnected). A deadline the caller set stays as it is.
 func transportErr(ctx context.Context, err error) error {
@@ -428,7 +428,7 @@ func (c *Client) WatchEvents(ctx context.Context, req EventsRequest, fn func(Ope
 	for sc.Scan() {
 		var l wire.EventLine[Operation]
 		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
-			return fmt.Errorf("karga-server: %w", err)
+			return fmt.Errorf("karga-agent: %w", err)
 		}
 		if l.Error != "" {
 			return remote(l.Error, l.Code, Reason(l.Reason))

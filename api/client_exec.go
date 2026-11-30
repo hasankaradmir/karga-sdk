@@ -29,7 +29,7 @@ func (c *Client) Exec(ctx context.Context, req ExecRequest) (int, error) {
 	conn, ok := resp.Body.(io.ReadWriteCloser)
 	if resp.StatusCode != http.StatusSwitchingProtocols || !ok {
 		_ = resp.Body.Close()
-		return -1, fmt.Errorf("karga-server: exec: %s", resp.Status)
+		return -1, fmt.Errorf("karga-agent: exec: %s", resp.Status)
 	}
 	defer func() { _ = conn.Close() }()
 	out := &wire.FrameWriter{W: conn}
