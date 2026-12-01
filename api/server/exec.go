@@ -94,24 +94,40 @@ func execInput(buf *bufio.ReadWriter, stdin *io.PipeWriter, resize chan<- [2]uin
 			}
 			return
 		}
-		switch typ {
-		case wire.FrameStdin:
-			if stdin != nil {
-				if _, err := stdin.Write(p); err != nil {
-					return
-				}
-			}
-		case wire.FrameStdinEOF:
-			if stdin != nil {
-				_ = stdin.Close()
-			}
-		case wire.FrameResize:
-			if size, err := wire.ParseResize(p); err == nil && tty {
-				select {
-				case resize <- size:
-				default:
-				}
-			}
+		if execFrame(typ, p, stdin, resize, tty) {
+			return
 		}
+	}
+}
+
+// execFrame passes one client frame to the command; it reports whether input stops (stdin cannot
+// be written any more).
+func execFrame(typ byte, p []byte, stdin *io.PipeWriter, resize chan<- [2]uint, tty bool) (stop bool) {
+	switch typ {
+	case wire.FrameStdin:
+		if stdin == nil {
+			return false
+		}
+		_, err := stdin.Write(p)
+		return err != nil
+	case wire.FrameStdinEOF:
+		if stdin != nil {
+			_ = stdin.Close()
+		}
+	case wire.FrameResize:
+		sendResize(resize, p, tty)
+	}
+	return false
+}
+
+// sendResize passes a terminal resize on, with a terminal only, unless one is still pending.
+func sendResize(resize chan<- [2]uint, p []byte, tty bool) {
+	size, err := wire.ParseResize(p)
+	if err != nil || !tty {
+		return
+	}
+	select {
+	case resize <- size:
+	default:
 	}
 }

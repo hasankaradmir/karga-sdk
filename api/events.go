@@ -17,38 +17,13 @@ func PollEvents(ctx context.Context, r interface {
 	if err != nil {
 		return err
 	}
-	running := map[int64]bool{}
-	var last int64
-	emit := func(ops []Operation) error {
-		for _, op := range ops {
-			if op.Status == OperationRunning {
-				running[op.ID] = true
-			} else {
-				delete(running, op.ID)
-			}
-			last = max(last, op.ID)
-			if err := send(op); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
+	p := &pollState{running: map[int64]bool{}}
 	slices.Reverse(ops)
-	if err := emit(ops); err != nil {
+	if err := p.emit(ops, send); err != nil {
 		return err
 	}
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(every):
-		}
-		// From the oldest one still running, so one look has both what began and what ended.
-		after := last
-		for id := range running {
-			after = min(after, id-1)
-		}
-		more, err := r.Events(ctx, EventsRequest{Name: req.Name, AfterID: after, Limit: MaxEvents})
+	for sleepCtx(ctx, every) {
+		more, err := r.Events(ctx, EventsRequest{Name: req.Name, AfterID: p.after(), Limit: MaxEvents})
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -56,13 +31,59 @@ func PollEvents(ctx context.Context, r interface {
 			return err
 		}
 		slices.Reverse(more)
-		// Kept: what began since, and what was running and has ended.
-		news := slices.DeleteFunc(more, func(op Operation) bool {
-			ended := running[op.ID] && op.Status != OperationRunning
-			return op.ID <= last && !ended
-		})
-		if err := emit(news); err != nil {
+		if err := p.emit(p.fresh(more), send); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// pollState is what PollEvents has sent: the operations sent running, and the newest id.
+type pollState struct {
+	running map[int64]bool
+	last    int64
+}
+
+// emit sends ops, keeping track of those running and the newest id.
+func (p *pollState) emit(ops []Operation, send func(Operation) error) error {
+	for _, op := range ops {
+		if op.Status == OperationRunning {
+			p.running[op.ID] = true
+		} else {
+			delete(p.running, op.ID)
+		}
+		p.last = max(p.last, op.ID)
+		if err := send(op); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// after is the id the next look starts after: from the oldest one still running, so one look has
+// both what began and what ended.
+func (p *pollState) after() int64 {
+	after := p.last
+	for id := range p.running {
+		after = min(after, id-1)
+	}
+	return after
+}
+
+// fresh keeps of more what began since, and what was running and has ended.
+func (p *pollState) fresh(more []Operation) []Operation {
+	return slices.DeleteFunc(more, func(op Operation) bool {
+		ended := p.running[op.ID] && op.Status != OperationRunning
+		return op.ID <= p.last && !ended
+	})
+}
+
+// sleepCtx waits d; it reports false when ctx ends first.
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
 	}
 }

@@ -291,30 +291,40 @@ func (s *Server) watchEvents(w http.ResponseWriter, r *http.Request) {
 // decodeWithPackage reads a multipart deploy request: its "request" part into req, then its
 // "package" part, the package archive, which it returns. It returns nil when it answered an error.
 func (s *Server) decodeWithPackage(w http.ResponseWriter, r *http.Request, req any) []byte {
-	var pkg []byte
 	mr, err := r.MultipartReader()
-	if err == nil {
-		var p *multipart.Part
-		if p, err = mr.NextPart(); err == nil && p.FormName() != "request" {
-			err = fmt.Errorf("the first part is %q, not request", p.FormName())
-		}
-		if err == nil {
-			if !s.decodeFrom(w, p, req) {
-				return nil
-			}
-			if p, err = mr.NextPart(); err == nil && p.FormName() != "package" {
-				err = fmt.Errorf("the second part is %q, not package", p.FormName())
-			}
-		}
-		if err == nil {
-			pkg, err = readLimited(p, s.opts.MaxRequest)
-		}
-	}
 	if err != nil {
-		s.writeError(w, fmt.Errorf("%w: %w", api.ErrInvalid, err))
+		return s.invalid(w, err)
+	}
+	p, err := nextPart(mr, "first", "request")
+	if err != nil {
+		return s.invalid(w, err)
+	}
+	if !s.decodeFrom(w, p, req) {
 		return nil
 	}
+	if p, err = nextPart(mr, "second", "package"); err != nil {
+		return s.invalid(w, err)
+	}
+	pkg, err := readLimited(p, s.opts.MaxRequest)
+	if err != nil {
+		return s.invalid(w, err)
+	}
 	return pkg
+}
+
+// nextPart reads the next part of mr, which must be named want (the ordinal part).
+func nextPart(mr *multipart.Reader, ordinal, want string) (*multipart.Part, error) {
+	p, err := mr.NextPart()
+	if err == nil && p.FormName() != want {
+		err = fmt.Errorf("the %s part is %q, not %s", ordinal, p.FormName(), want)
+	}
+	return p, err
+}
+
+// invalid answers err as an invalid request; it returns nil for decodeWithPackage to return.
+func (s *Server) invalid(w http.ResponseWriter, err error) []byte {
+	s.writeError(w, fmt.Errorf("%w: %w", api.ErrInvalid, err))
+	return nil
 }
 
 // readLimited reads r, refusing more than max bytes.
