@@ -196,6 +196,26 @@ func TestNotesRenderedAndRedacted(t *testing.T) {
 	}
 }
 
+// .Host.ReleaseSubnets is the host's pool of release networks: the default when rendered without
+// karga-agent (karga template), the agent's own when it renders.
+func TestHostReleaseSubnets(t *testing.T) {
+	p := &Package{Metadata: Metadata{APIVersion: "karga.io/v1alpha1", Name: "p", Version: "1.0.0", Runtime: Runtime{Supported: []string{"docker"}}}, Values: map[string]any{},
+		Notes:     []byte("trust {{ .Host.ReleaseSubnets }}\n"),
+		Templates: map[string][]byte{"n.yaml": []byte("apiVersion: karga.io/v1alpha1\nkind: Network\nmetadata: {name: n}\n")}}
+	for _, c := range []struct{ given, want string }{{"", DefaultReleaseSubnets}, {"10.50.0.0/16", "10.50.0.0/16"}} {
+		m, err := Render(p, Options{ReleaseName: "r", Host: Host{ReleaseSubnets: c.given}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Notes != "trust "+c.want {
+			t.Fatalf("given %q: notes %q", c.given, m.Notes)
+		}
+	}
+	if DefaultReleaseSubnets != "10.214.0.0/16" {
+		t.Fatalf("default: %s", DefaultReleaseSubnets)
+	}
+}
+
 // printDocs writes documents the way karga template does.
 func printDocs(w io.Writer, pkgName string, docs []Document) {
 	for _, d := range docs {

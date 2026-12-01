@@ -68,6 +68,12 @@ type Context struct {
 	Release Release
 	Package PackageInfo
 	Files   Files
+	Host    Host
+}
+
+// Host is what templates know of the host (.Host).
+type Host struct {
+	ReleaseSubnets string
 }
 
 // Release identifies the release being rendered.
