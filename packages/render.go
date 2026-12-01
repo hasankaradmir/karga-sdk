@@ -305,37 +305,43 @@ func MaskValues(vals map[string]any, paths [][]string) map[string]any {
 // longest first so a secret containing another is masked whole.
 func (m *Manifest) Secrets() []string {
 	seen := map[string]bool{}
-	var add func(v any)
-	add = func(v any) {
-		switch t := v.(type) {
-		case string:
-			if t != "" {
-				seen[t] = true
-			}
-		case map[string]any:
-			for _, c := range t {
-				add(c)
-			}
-		case []any:
-			for _, c := range t {
-				add(c)
-			}
-		}
-	}
 	for _, p := range m.SecretPaths {
 		for _, v := range values.At(m.Values, p) {
-			add(v)
+			collectStrings(seen, v)
 		}
 	}
 	for _, d := range m.Documents {
 		if s, ok := d.Resource.Spec.(*resource.SecretSpec); ok {
 			for _, v := range s.Values {
-				add(v)
+				collectStrings(seen, v)
 			}
 		}
 	}
-	// A template may pass a secret through b64enc (a Kubernetes habit), quote or toJson; those
-	// forms are as secret.
+	addSecretForms(seen)
+	return longestFirst(seen)
+}
+
+// collectStrings adds every non-empty string in v, a value or a map or list of them, to seen.
+func collectStrings(seen map[string]bool, v any) {
+	switch t := v.(type) {
+	case string:
+		if t != "" {
+			seen[t] = true
+		}
+	case map[string]any:
+		for _, c := range t {
+			collectStrings(seen, c)
+		}
+	case []any:
+		for _, c := range t {
+			collectStrings(seen, c)
+		}
+	}
+}
+
+// addSecretForms adds the forms of each secret in seen a template may pass it through: b64enc (a
+// Kubernetes habit), quote or toJson; those forms are as secret.
+func addSecretForms(seen map[string]bool) {
 	for v := range maps.Clone(seen) {
 		if len(v) >= minWriteOnlyLen {
 			for _, f := range secretForms(v) {
@@ -343,6 +349,11 @@ func (m *Manifest) Secrets() []string {
 			}
 		}
 	}
+}
+
+// longestFirst lists seen longest first, so a secret containing another is masked whole; equal
+// lengths in order.
+func longestFirst(seen map[string]bool) []string {
 	out := make([]string, 0, len(seen))
 	for v := range seen {
 		out = append(out, v)
