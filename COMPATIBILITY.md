@@ -7,6 +7,7 @@
 - **Go:** the SDK supports the last two Go releases (`go` in go.mod is the older one); CI tests
   both. karga-agent and the CLI may need a newer one.
 - **The Go module:** while it is v0.x, any version may break the Go API; such a break is listed in
-  the CHANGELOG. The module starts at v0.0.1. The Go module proxy still holds an earlier, withdrawn
-  v0.1.0, so `go get github.com/hasankaradmir/karga-sdk@latest` resolves to it: name the version
-  (`@v0.0.1`). The wire protocol is [docs/wire.md](docs/wire.md).
+  the CHANGELOG. The current line is v0.2: changes are tagged as patch versions (v0.2.1, v0.2.2,
+  ...), breaking ones included, until the first release of karga. v0.1.0 was withdrawn and is
+  retracted; the Go module proxy still serves it to whoever names it. The wire protocol is
+  [docs/wire.md](docs/wire.md).

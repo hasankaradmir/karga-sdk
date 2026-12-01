@@ -12,7 +12,7 @@ Behaviour and policy (state, runtime, plans, defaults) live in karga-agent; pres
 (printing, prompts, the scaffold of `karga create`) lives in the CLI.
 
 ```console
-go get github.com/hasankaradmir/karga-sdk@v0.0.1
+go get github.com/hasankaradmir/karga-sdk@latest
 ```
 
 | Package | What it holds |
