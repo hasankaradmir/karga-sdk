@@ -7,6 +7,12 @@ history before v0.2.0 is in git.
 
 ## [Unreleased]
 
+### Added
+
+- `.Host.ReleaseSubnets` in templates (`packages.Options.Host`): the range karga-agent gives
+  release networks their subnets from, so a package can trust its release proxy's address.
+  Rendered without karga-agent it is `packages.DefaultReleaseSubnets` (`10.214.0.0/16`).
+
 ### Removed
 
 - v0.0.1 is retracted too (its tag is deleted): `go list -m -versions` lists v0.2.0 and later.
