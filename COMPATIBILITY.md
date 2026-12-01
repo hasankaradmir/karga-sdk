@@ -8,6 +8,6 @@
   both. karga-agent and the CLI may need a newer one.
 - **The Go module:** while it is v0.x, any version may break the Go API; such a break is listed in
   the CHANGELOG. The current line is v0.2: changes are tagged as patch versions (v0.2.1, v0.2.2,
-  ...), breaking ones included, until the first release of karga. v0.1.0 was withdrawn and is
-  retracted; the Go module proxy still serves it to whoever names it. The wire protocol is
+  ...), breaking ones included, until the first release of karga. v0.0.1 and v0.1.0 were withdrawn and
+  are retracted; the Go module proxy still serves them to whoever names them. The wire protocol is
   [docs/wire.md](docs/wire.md).
