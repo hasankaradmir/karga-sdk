@@ -7,6 +7,8 @@ history before v0.2.0 is in git.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-01
+
 ### Added
 
 - `.Host.ReleaseSubnets` in templates (`packages.Options.Host`): the range karga-agent gives
@@ -36,5 +38,6 @@ published before it and withdrawn; v0.1.0 is retracted.
   has no version: a client and a server are built with the same karga-sdk, and a request the
   server does not know is refused as `incompatible`. The protocol is [docs/wire.md](docs/wire.md).
 
-[Unreleased]: https://github.com/hasankaradmir/karga-sdk/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/hasankaradmir/karga-sdk/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/hasankaradmir/karga-sdk/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/hasankaradmir/karga-sdk/tree/v0.2.0
