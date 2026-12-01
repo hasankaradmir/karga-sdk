@@ -70,52 +70,62 @@ func subschemas(m map[string]any, fn func(sub any, step string, instance bool)) 
 			fn(sub, name, true)
 		}
 	}
-	for _, k := range []string{"patternProperties"} {
-		if subs, ok := m[k].(map[string]any); ok {
-			for _, sub := range subs {
-				fn(sub, Any, true) // patterns are not evaluated: this may mask more than needed, never less
-			}
+	for _, k := range subschemaKeywords {
+		for _, key := range k.keys {
+			k.walk(m[key], func(sub any) { fn(sub, k.step, k.instance) })
 		}
 	}
-	for _, k := range []string{"additionalProperties", "unevaluatedProperties", "additionalItems", "unevaluatedItems", "contains"} {
-		fn(m[k], Any, true)
-	}
+}
+
+// subschemaKeywords are the keywords holding subschemas besides properties, in the order
+// subschemas walks them: how each holds them, the instance they apply to (step) and whether they
+// apply to one by themselves.
+var subschemaKeywords = []struct {
+	keys     []string
+	walk     func(v any, f func(any))
+	step     string
+	instance bool
+}{
+	{[]string{"patternProperties"}, eachInMap, Any, true}, // patterns are not evaluated: this may mask more than needed, never less
+	{[]string{"additionalProperties", "unevaluatedProperties", "additionalItems", "unevaluatedItems", "contains"}, itself, Any, true},
 	// items is a schema, or a list of them (draft 4 to 2019-09); prefixItems is a list.
-	for _, k := range []string{"items", "prefixItems"} {
-		if arr, ok := m[k].([]any); ok {
-			for _, sub := range arr {
-				fn(sub, Any, true)
-			}
-		} else {
-			fn(m[k], Any, true)
-		}
-	}
-	for _, k := range []string{"allOf", "anyOf", "oneOf"} {
-		if arr, ok := m[k].([]any); ok {
-			for _, sub := range arr {
-				fn(sub, "", true)
-			}
-		}
-	}
-	for _, k := range []string{"if", "then", "else", "not"} {
-		fn(m[k], "", true)
-	}
+	{[]string{"items", "prefixItems"}, eachOrItself, Any, true},
+	{[]string{"allOf", "anyOf", "oneOf"}, eachInList, "", true},
+	{[]string{"if", "then", "else", "not"}, itself, "", true},
 	// dependencies (draft 7) maps a property to a schema or to a list of names.
-	for _, k := range []string{"dependentSchemas", "dependencies"} {
-		if subs, ok := m[k].(map[string]any); ok {
-			for _, sub := range subs {
-				fn(sub, "", true)
-			}
+	{[]string{"dependentSchemas", "dependencies"}, eachInMap, "", true},
+	{[]string{"$defs", "definitions"}, eachInMap, "", false},
+	{[]string{"propertyNames"}, itself, "", false},
+}
+
+// itself calls f with v, whatever it is (nil when the keyword is missing).
+func itself(v any, f func(any)) { f(v) }
+
+// eachInMap calls f with every value of v, if it is a map.
+func eachInMap(v any, f func(any)) {
+	if subs, ok := v.(map[string]any); ok {
+		for _, sub := range subs {
+			f(sub)
 		}
 	}
-	for _, k := range []string{"$defs", "definitions"} {
-		if subs, ok := m[k].(map[string]any); ok {
-			for _, sub := range subs {
-				fn(sub, "", false)
-			}
+}
+
+// eachInList calls f with every element of v, if it is a list.
+func eachInList(v any, f func(any)) {
+	if arr, ok := v.([]any); ok {
+		for _, sub := range arr {
+			f(sub)
 		}
 	}
-	fn(m["propertyNames"], "", false)
+}
+
+// eachOrItself calls f with every element of v if it is a list, else with v.
+func eachOrItself(v any, f func(any)) {
+	if _, ok := v.([]any); ok {
+		eachInList(v, f)
+		return
+	}
+	f(v)
 }
 
 // closeObjects walks schema keywords (not arbitrary keys, so a property named "properties" is safe).
