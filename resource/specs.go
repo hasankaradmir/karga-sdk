@@ -279,48 +279,78 @@ func (s *WorkloadSpec) setDefaults() {
 	if s.Resources == nil {
 		s.Resources = &Resources{}
 	}
-	if s.Resources.Pids == nil {
-		p := DefaultPids
-		s.Resources.Pids = &p
-	}
-	if hc := s.HealthCheck; hc != nil && (hc.Type == HealthTCP || hc.Type == HealthHTTP) {
-		if hc.Port == 0 {
-			for _, p := range s.Ports {
-				if p.Protocol == "tcp" || p.Protocol == "" {
-					hc.Port = p.ContainerPort
-					break
-				}
-			}
-		}
-		if hc.Type == HealthHTTP && hc.Path == "" {
-			hc.Path = "/"
-		}
+	s.Resources.setDefaults()
+	if hc := s.HealthCheck; hc != nil {
+		hc.setDefaults(s.Ports)
 	}
 	if s.Security == nil {
 		s.Security = &Security{}
 	}
-	if s.Security.NoNewPrivileges == nil {
-		on := true
-		s.Security.NoNewPrivileges = &on
-	}
-	for _, caps := range [][]string{s.Security.CapDrop, s.Security.CapAdd} {
-		for i, c := range caps {
-			caps[i] = strings.TrimPrefix(strings.ToUpper(c), "CAP_")
-		}
-	}
+	s.Security.setDefaults()
 	if s.Logging == nil {
 		s.Logging = &Logging{}
 	}
-	if s.Logging.MaxSize == "" {
-		s.Logging.MaxSize = DefaultLogMaxSize
-	}
-	if s.Logging.MaxFiles == 0 {
-		s.Logging.MaxFiles = DefaultLogMaxFiles
-	}
+	s.Logging.setDefaults()
 	for i := range s.Ports {
 		if s.Ports[i].Protocol == "" {
 			s.Ports[i].Protocol = "tcp"
 		}
+	}
+}
+
+// setDefaults limits processes to DefaultPids unless set.
+func (r *Resources) setDefaults() {
+	if r.Pids == nil {
+		p := DefaultPids
+		r.Pids = &p
+	}
+}
+
+// setDefaults gives a tcp or http check the first tcp port of ports unless it names one, and an
+// http check the path "/". It runs before the ports' protocol default, so "" counts as tcp.
+func (hc *HealthCheck) setDefaults(ports []Port) {
+	if hc.Type != HealthTCP && hc.Type != HealthHTTP {
+		return
+	}
+	if hc.Port == 0 {
+		hc.Port = firstTCPPort(ports)
+	}
+	if hc.Type == HealthHTTP && hc.Path == "" {
+		hc.Path = "/"
+	}
+}
+
+// firstTCPPort is the container port of the first tcp port of ports, 0 if none.
+func firstTCPPort(ports []Port) int {
+	for _, p := range ports {
+		if p.Protocol == "tcp" || p.Protocol == "" {
+			return p.ContainerPort
+		}
+	}
+	return 0
+}
+
+// setDefaults turns no-new-privileges on unless set, and writes capabilities as Docker names them:
+// upper case, without CAP_.
+func (sec *Security) setDefaults() {
+	if sec.NoNewPrivileges == nil {
+		on := true
+		sec.NoNewPrivileges = &on
+	}
+	for _, caps := range [][]string{sec.CapDrop, sec.CapAdd} {
+		for i, c := range caps {
+			caps[i] = strings.TrimPrefix(strings.ToUpper(c), "CAP_")
+		}
+	}
+}
+
+// setDefaults rotates logs at DefaultLogMaxSize, keeping DefaultLogMaxFiles, unless set.
+func (l *Logging) setDefaults() {
+	if l.MaxSize == "" {
+		l.MaxSize = DefaultLogMaxSize
+	}
+	if l.MaxFiles == 0 {
+		l.MaxFiles = DefaultLogMaxFiles
 	}
 }
 

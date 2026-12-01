@@ -151,6 +151,24 @@ func (s *ServiceSpec) validate() error {
 	if len(s.Ports) == 0 {
 		errs = append(errs, errors.New("spec.ports: at least one port is required"))
 	}
+	portErrs, names := s.validatePorts()
+	errs = append(errs, portErrs...)
+	seen := map[string]bool{}
+	for i, e := range s.Expose {
+		at := fmt.Sprintf("spec.expose[%d]", i)
+		errs = append(errs, exposeErrs(at, e, names)...)
+		key := e.Listener + " " + e.route()
+		if seen[key] {
+			errs = append(errs, fmt.Errorf("%s: listener %s already serves %s", at, e.Listener, e.route()))
+		}
+		seen[key] = true
+	}
+	return errors.Join(errs...)
+}
+
+// validatePorts checks the ports: DNS label names and numbers in range, each used once. It returns
+// the port names too, for the exposures to refer to.
+func (s *ServiceSpec) validatePorts() (errs []error, names map[string]bool) {
 	names, numbers := map[string]bool{}, map[int]bool{}
 	for i, p := range s.Ports {
 		if !IsDNSLabel(p.Name) {
@@ -171,33 +189,37 @@ func (s *ServiceSpec) validate() error {
 			errs = append(errs, fmt.Errorf("spec.ports[%d].targetPort: %d out of range 1-65535", i, n))
 		}
 	}
-	seen := map[string]bool{}
-	for i, e := range s.Expose {
-		at := fmt.Sprintf("spec.expose[%d]", i)
-		if !names[e.Port] {
-			errs = append(errs, fmt.Errorf("%s.port: %q is not a port of the service", at, e.Port))
-		}
-		if !IsDNSLabel(e.Listener) {
-			errs = append(errs, fmt.Errorf("%s.listener: %q must name a gateway listener", at, e.Listener))
-		}
-		if e.Host == "" {
-			if e.Path != "" || e.PathType != "" || e.To != "" || e.TLS != nil {
-				errs = append(errs, fmt.Errorf("%s: path, pathType, to and tls need a host (a tcp listener takes none)", at))
-			}
-		} else {
-			if !routeHost.MatchString(e.Host) {
-				errs = append(errs, fmt.Errorf("%s.host: %q is not a lowercase host name", at, e.Host))
-			}
-			errs = append(errs, validatePath(at, e))
-		}
-		if e.TLS != nil && !IsDNSLabel(e.TLS.Secret) {
-			errs = append(errs, fmt.Errorf("%s.tls.secret: %q must name a Secret", at, e.TLS.Secret))
-		}
-		key := e.Listener + " " + e.route()
-		if seen[key] {
-			errs = append(errs, fmt.Errorf("%s: listener %s already serves %s", at, e.Listener, e.route()))
-		}
-		seen[key] = true
+	return errs, names
+}
+
+// exposeErrs checks exposure e (at): a port of the service (names), a listener name, its host,
+// path and tls.
+func exposeErrs(at string, e Exposure, names map[string]bool) []error {
+	var errs []error
+	if !names[e.Port] {
+		errs = append(errs, fmt.Errorf("%s.port: %q is not a port of the service", at, e.Port))
 	}
-	return errors.Join(errs...)
+	if !IsDNSLabel(e.Listener) {
+		errs = append(errs, fmt.Errorf("%s.listener: %q must name a gateway listener", at, e.Listener))
+	}
+	errs = append(errs, exposeHostErrs(at, e)...)
+	if e.TLS != nil && !IsDNSLabel(e.TLS.Secret) {
+		errs = append(errs, fmt.Errorf("%s.tls.secret: %q must name a Secret", at, e.TLS.Secret))
+	}
+	return errs
+}
+
+// exposeHostErrs checks e's host and path; without a host (a tcp listener), none of what needs one.
+func exposeHostErrs(at string, e Exposure) []error {
+	if e.Host == "" {
+		if e.Path != "" || e.PathType != "" || e.To != "" || e.TLS != nil {
+			return []error{fmt.Errorf("%s: path, pathType, to and tls need a host (a tcp listener takes none)", at)}
+		}
+		return nil
+	}
+	var errs []error
+	if !routeHost.MatchString(e.Host) {
+		errs = append(errs, fmt.Errorf("%s.host: %q is not a lowercase host name", at, e.Host))
+	}
+	return append(errs, validatePath(at, e))
 }
