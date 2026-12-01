@@ -1,6 +1,7 @@
 package packages
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -25,7 +26,20 @@ type Options struct {
 	Values   ValueSources
 	// Strict rejects values the schema does not declare.
 	Strict bool
+	// Host is what templates know of the host they are rendered for (.Host).
+	Host Host
 }
+
+// Host is what a template knows of the host: karga-agent fills it in; rendered without it
+// (karga template, karga lint) it has the defaults.
+type Host struct {
+	// ReleaseSubnets is the pool the release networks get their subnets from (.Host.ReleaseSubnets):
+	// what a release's workloads see their release proxy's address in, to trust its x-forwarded-for.
+	ReleaseSubnets string
+}
+
+// DefaultReleaseSubnets is karga-agent's default pool of release network subnets.
+const DefaultReleaseSubnets = "10.214.0.0/16"
 
 // ValueSources are the values a user gives a package, applied in this order onto its defaults.
 type ValueSources struct {
@@ -117,6 +131,7 @@ func Render(p *Package, opts Options) (m *Manifest, err error) {
 		Release: renderer.Release{Name: opts.ReleaseName, Revision: opts.Revision},
 		Package: renderer.PackageInfo{Name: p.Metadata.Name, Version: p.Metadata.Version},
 		Files:   renderer.Files(p.Files),
+		Host:    renderer.Host{ReleaseSubnets: cmp.Or(opts.Host.ReleaseSubnets, DefaultReleaseSubnets)},
 	})
 	if err != nil {
 		return nil, err
