@@ -7,6 +7,12 @@ history before v0.2.0 is in git.
 
 ## [Unreleased]
 
+### Changed
+
+- Internal only: the most complex functions are split into smaller ones, with new tests that pin
+  their behavior first; `golangci-lint` keeps functions within cognitive complexity 20, nesting 6
+  and 70 lines or 45 statements. The exported API and every message are unchanged.
+
 ## [0.2.1] - 2026-12-01
 
 ### Added
