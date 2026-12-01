@@ -56,6 +56,8 @@ jobs:
           # The newest Go: what a build would use, and what can build the last release.
           go-version: stable
       - run: |
+          # The tagged commit itself has nothing to compare with (and the proxy may not know its tag yet).
+          if git describe --tags --exact-match HEAD >/dev/null 2>&1; then echo "a tagged commit: nothing to compare"; exit 0; fi
           base=$(git describe --tags --abbrev=0 2>/dev/null) || { echo "no release to compare with yet"; exit 0; }
           # golang.org/x/exp has no tagged versions: pinned by pseudo-version; bump it deliberately.
           go run golang.org/x/exp/cmd/gorelease@v0.0.0-20261117202309-7a49493bfd90 -base="$base"
