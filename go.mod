@@ -2,8 +2,11 @@ module github.com/hasankaradmir/karga-sdk
 
 go 1.26.0
 
-// v0.1.0 was published before the first release and withdrawn; v0.2.0 follows v0.0.1.
-retract v0.1.0
+// v0.0.1 and v0.1.0 were published before v0.2.0 and withdrawn.
+retract (
+	v0.0.1
+	v0.1.0
+)
 
 require (
 	github.com/Masterminds/semver/v3 v3.5.0
