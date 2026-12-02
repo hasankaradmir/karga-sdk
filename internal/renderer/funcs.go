@@ -230,18 +230,23 @@ func bounded(name string, fn any) any {
 			out = v.Call(args)
 		}
 		for _, o := range out {
-			if o.Kind() == reflect.Interface && !o.IsNil() {
-				o = o.Elem()
-			}
-			switch {
-			case o.Kind() == reflect.String && o.Len() > maxOutput:
-				panic(fmt.Errorf("%s: result too large (limit %d bytes)", name, maxOutput))
-			case (o.Kind() == reflect.Slice || o.Kind() == reflect.Map) && o.Len() > maxElements:
-				panic(fmt.Errorf("%s: result too large (limit %d elements)", name, maxElements))
-			}
+			checkResult(name, o)
 		}
 		return out
 	}).Interface()
+}
+
+// checkResult panics (the template fails) when result o of function name is past the limits.
+func checkResult(name string, o reflect.Value) {
+	if o.Kind() == reflect.Interface && !o.IsNil() {
+		o = o.Elem()
+	}
+	switch {
+	case o.Kind() == reflect.String && o.Len() > maxOutput:
+		panic(fmt.Errorf("%s: result too large (limit %d bytes)", name, maxOutput))
+	case (o.Kind() == reflect.Slice || o.Kind() == reflect.Map) && o.Len() > maxElements:
+		panic(fmt.Errorf("%s: result too large (limit %d elements)", name, maxElements))
+	}
 }
 
 // formatVerb matches a printf verb's flags, width and precision.

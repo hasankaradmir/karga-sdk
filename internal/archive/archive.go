@@ -209,48 +209,58 @@ func Unpack(r io.Reader, lim Limits) (map[string][]byte, error) {
 	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
 
-	files := map[string][]byte{}
-	var total int64
-	var entries int
-	top := ""
+	u := unpacker{lim: lim, files: map[string][]byte{}}
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			break
+			return u.files, nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		// Every entry counts toward the limits, skipped ones too: tar still inflates their bodies.
-		entries++
-		total += hdr.Size
-		if err := checkLimits(entries, total, hdr.Size, lim); err != nil {
+		if err := u.add(tr, hdr); err != nil {
 			return nil, err
 		}
-		skip, err := entryKind(hdr)
-		if err != nil {
-			return nil, err
-		}
-		if skip {
-			continue
-		}
-		dir, rel, err := entryPath(hdr.Name)
-		if err != nil {
-			return nil, err
-		}
-		if err := checkTop(&top, dir, hdr.Name); err != nil {
-			return nil, err
-		}
-		if _, dup := files[rel]; dup {
-			return nil, fmt.Errorf("%s: duplicate entry", hdr.Name)
-		}
-		data, err := io.ReadAll(io.LimitReader(tr, hdr.Size))
-		if err != nil {
-			return nil, err
-		}
-		files[rel] = data
 	}
-	return files, nil
+}
+
+// unpacker is what Unpack read so far: the files, and what counts toward the limits.
+type unpacker struct {
+	lim     Limits
+	files   map[string][]byte
+	total   int64
+	entries int
+	top     string
+}
+
+// add reads entry hdr of tr into the files, refusing what the limits or the package layout do not
+// allow. Every entry counts toward the limits, skipped ones too: tar still inflates their bodies.
+func (u *unpacker) add(tr *tar.Reader, hdr *tar.Header) error {
+	u.entries++
+	u.total += hdr.Size
+	if err := checkLimits(u.entries, u.total, hdr.Size, u.lim); err != nil {
+		return err
+	}
+	skip, err := entryKind(hdr)
+	if err != nil || skip {
+		return err
+	}
+	dir, rel, err := entryPath(hdr.Name)
+	if err != nil {
+		return err
+	}
+	if err := checkTop(&u.top, dir, hdr.Name); err != nil {
+		return err
+	}
+	if _, dup := u.files[rel]; dup {
+		return fmt.Errorf("%s: duplicate entry", hdr.Name)
+	}
+	data, err := io.ReadAll(io.LimitReader(tr, hdr.Size))
+	if err != nil {
+		return err
+	}
+	u.files[rel] = data
+	return nil
 }
 
 // checkLimits refuses an archive past lim after entries entries of total bytes, the last of size.
