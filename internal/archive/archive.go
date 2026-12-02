@@ -101,24 +101,14 @@ func walk(dir string, lim Limits, fn func(rel string, info fs.FileInfo, data []b
 	if err != nil {
 		return err
 	}
-	var count int
-	var total int64
+	budget := &walkBudget{}
 	// WalkDir visits entries in lexical order.
 	return fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if p == "." {
-			return nil
-		}
-		if ignored(p, d.IsDir(), ignore) {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if d.IsDir() {
-			return nil
+		if skip, err := skipEntry(p, d, ignore); skip {
+			return err
 		}
 		if !d.Type().IsRegular() {
 			// Symlinks could point outside the package (e.g. files/ -> /etc).
@@ -128,19 +118,48 @@ func walk(dir string, lim Limits, fn func(rel string, info fs.FileInfo, data []b
 		if err != nil {
 			return err
 		}
-		if count++; count > lim.MaxFiles {
-			return fmt.Errorf("package has more than %d files; list unneeded ones in %s", lim.MaxFiles, IgnoreFile)
-		}
-		// The limit counts what is read: a file growing after Info cannot get past it.
-		data, err := readAtMost(fsys, p, lim.MaxBytes-total)
+		data, err := budget.read(fsys, p, lim)
 		if err != nil {
 			return err
 		}
-		if total += int64(len(data)); total > lim.MaxBytes {
-			return fmt.Errorf("package is larger than %d bytes; list unneeded files in %s", lim.MaxBytes, IgnoreFile)
-		}
 		return fn(p, info, data)
 	})
+}
+
+// skipEntry reports whether walk passes over entry p: the root, a directory (an ignored one with
+// fs.SkipDir, so its files are not visited) and an ignored file.
+func skipEntry(p string, d fs.DirEntry, ignore []string) (skip bool, err error) {
+	switch {
+	case p == ".":
+		return true, nil
+	case ignored(p, d.IsDir(), ignore) && d.IsDir():
+		return true, fs.SkipDir
+	case ignored(p, d.IsDir(), ignore), d.IsDir():
+		return true, nil
+	}
+	return false, nil
+}
+
+// walkBudget is how many files and bytes a walk has read so far.
+type walkBudget struct {
+	count int
+	total int64
+}
+
+// read reads file p, refusing more files or bytes than lim allows. The limit counts what is read:
+// a file growing after Info cannot get past it.
+func (b *walkBudget) read(fsys fs.FS, p string, lim Limits) ([]byte, error) {
+	if b.count++; b.count > lim.MaxFiles {
+		return nil, fmt.Errorf("package has more than %d files; list unneeded ones in %s", lim.MaxFiles, IgnoreFile)
+	}
+	data, err := readAtMost(fsys, p, lim.MaxBytes-b.total)
+	if err != nil {
+		return nil, err
+	}
+	if b.total += int64(len(data)); b.total > lim.MaxBytes {
+		return nil, fmt.Errorf("package is larger than %d bytes; list unneeded files in %s", lim.MaxBytes, IgnoreFile)
+	}
+	return data, nil
 }
 
 func readIgnore(fsys fs.FS) ([]string, error) {
@@ -190,67 +209,110 @@ func Unpack(r io.Reader, lim Limits) (map[string][]byte, error) {
 	defer func() { _ = gz.Close() }()
 	tr := tar.NewReader(gz)
 
-	files := map[string][]byte{}
-	var total int64
-	var entries int
-	top := ""
+	u := unpacker{lim: lim, files: map[string][]byte{}}
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			break
+			return u.files, nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		// Every entry counts toward the limits, skipped ones too: tar still inflates their bodies.
-		entries++
-		total += hdr.Size
-		if entries > lim.MaxFiles {
-			return nil, fmt.Errorf("archive has more than %d files", lim.MaxFiles)
-		}
-		if hdr.Size < 0 || total > lim.MaxBytes {
-			return nil, fmt.Errorf("archive is larger than %d bytes", lim.MaxBytes)
-		}
-		switch hdr.Typeflag {
-		case tar.TypeDir:
-			continue
-		case tar.TypeReg:
-		default:
-			return nil, fmt.Errorf("%s: only regular files are allowed in a package archive", hdr.Name)
-		}
-
-		name := hdr.Name
-		// macOS tar adds AppleDouble metadata entries ("._name"); they are never package content.
-		if strings.HasPrefix(path.Base(name), "._") {
-			continue
-		}
-		if strings.Contains(name, `\`) || path.IsAbs(name) {
-			return nil, fmt.Errorf("%s: invalid path in archive", name)
-		}
-		clean := path.Clean(name)
-		if clean == ".." || strings.HasPrefix(clean, "../") {
-			return nil, fmt.Errorf("%s: path escapes the package", name)
-		}
-		dir, rel, ok := strings.Cut(clean, "/")
-		if !ok {
-			return nil, fmt.Errorf("%s: files must be inside a single top-level directory", name)
-		}
-		if top == "" {
-			top = dir
-		} else if dir != top {
-			return nil, fmt.Errorf("%s: archive has more than one top-level directory", name)
-		}
-		if _, dup := files[rel]; dup {
-			return nil, fmt.Errorf("%s: duplicate entry", name)
-		}
-
-		data, err := io.ReadAll(io.LimitReader(tr, hdr.Size))
-		if err != nil {
+		if err := u.add(tr, hdr); err != nil {
 			return nil, err
 		}
-		files[rel] = data
 	}
-	return files, nil
+}
+
+// unpacker is what Unpack read so far: the files, and what counts toward the limits.
+type unpacker struct {
+	lim     Limits
+	files   map[string][]byte
+	total   int64
+	entries int
+	top     string
+}
+
+// add reads entry hdr of tr into the files, refusing what the limits or the package layout do not
+// allow. Every entry counts toward the limits, skipped ones too: tar still inflates their bodies.
+func (u *unpacker) add(tr *tar.Reader, hdr *tar.Header) error {
+	u.entries++
+	u.total += hdr.Size
+	if err := checkLimits(u.entries, u.total, hdr.Size, u.lim); err != nil {
+		return err
+	}
+	skip, err := entryKind(hdr)
+	if err != nil || skip {
+		return err
+	}
+	dir, rel, err := entryPath(hdr.Name)
+	if err != nil {
+		return err
+	}
+	if err := checkTop(&u.top, dir, hdr.Name); err != nil {
+		return err
+	}
+	if _, dup := u.files[rel]; dup {
+		return fmt.Errorf("%s: duplicate entry", hdr.Name)
+	}
+	data, err := io.ReadAll(io.LimitReader(tr, hdr.Size))
+	if err != nil {
+		return err
+	}
+	u.files[rel] = data
+	return nil
+}
+
+// checkLimits refuses an archive past lim after entries entries of total bytes, the last of size.
+func checkLimits(entries int, total, size int64, lim Limits) error {
+	if entries > lim.MaxFiles {
+		return fmt.Errorf("archive has more than %d files", lim.MaxFiles)
+	}
+	if size < 0 || total > lim.MaxBytes {
+		return fmt.Errorf("archive is larger than %d bytes", lim.MaxBytes)
+	}
+	return nil
+}
+
+// entryKind refuses an entry that is not a regular file or a directory, and reports one Unpack
+// passes over: a directory, or macOS tar's AppleDouble metadata ("._name"), never package content.
+func entryKind(hdr *tar.Header) (skip bool, err error) {
+	switch hdr.Typeflag {
+	case tar.TypeDir:
+		return true, nil
+	case tar.TypeReg:
+		return strings.HasPrefix(path.Base(hdr.Name), "._"), nil
+	}
+	return false, fmt.Errorf("%s: only regular files are allowed in a package archive", hdr.Name)
+}
+
+// entryPath splits an entry's name into its top-level directory and its path below it, refusing a
+// path that is absolute, uses backslashes or escapes the package.
+func entryPath(name string) (dir, rel string, err error) {
+	if strings.Contains(name, `\`) || path.IsAbs(name) {
+		return "", "", fmt.Errorf("%s: invalid path in archive", name)
+	}
+	clean := path.Clean(name)
+	if clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", "", fmt.Errorf("%s: path escapes the package", name)
+	}
+	dir, rel, ok := strings.Cut(clean, "/")
+	if !ok {
+		return "", "", fmt.Errorf("%s: files must be inside a single top-level directory", name)
+	}
+	return dir, rel, nil
+}
+
+// checkTop refuses entry name in a top-level directory dir other than the first entry's (*top).
+func checkTop(top *string, dir, name string) error {
+	if *top == "" {
+		*top = dir
+		return nil
+	}
+	if dir != *top {
+		return fmt.Errorf("%s: archive has more than one top-level directory", name)
+	}
+	return nil
 }
 
 // ContentDigest returns "sha256:<hex>" of the files of a package: their paths and contents, in

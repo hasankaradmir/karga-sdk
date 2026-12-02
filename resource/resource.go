@@ -263,45 +263,57 @@ func checkWorkloadRefs(rs []Resource, defined map[Kind]map[string]bool) error {
 			continue
 		}
 		at := fmt.Sprintf("%s %q", KindWorkload, r.Metadata.Name)
-		for _, m := range w.Mounts {
-			if kind, name := m.Target(); !defined[kind][name] {
-				errs = append(errs, fmt.Errorf("%s: mount %s: %s %q is not defined", at, m.MountPath, kind, name))
-			}
-		}
-		for _, e := range w.EnvironmentFrom {
-			if e.Secret == "" || e.Key == "" {
-				continue // reported by the workload's own validation
-			}
-			if sec := secretSpec(rs, e.Secret); sec == nil {
-				errs = append(errs, fmt.Errorf("%s: environmentFrom %s: Secret %q is not defined", at, e.Name, e.Secret))
-			} else if _, ok := sec.Values[e.Key]; !ok {
-				errs = append(errs, fmt.Errorf("%s: environmentFrom %s: Secret %q has no key %q", at, e.Name, e.Secret, e.Key))
-			}
-		}
-		for _, n := range w.Networks {
-			if !defined[KindNetwork][n] {
-				errs = append(errs, fmt.Errorf("%s: network %q is not defined", at, n))
-			}
-		}
-		for _, d := range w.DependsOn {
-			if !defined[KindService][d] {
-				errs = append(errs, fmt.Errorf("%s: dependsOn: Service %q is not defined", at, d))
-			}
-		}
+		errs = append(errs, mountRefErrs(at, w, defined)...)
+		errs = append(errs, envFromRefErrs(rs, at, w)...)
+		errs = append(errs, nameRefErrs(at, w.Networks, defined[KindNetwork], "%s: network %q is not defined")...)
+		errs = append(errs, nameRefErrs(at, w.DependsOn, defined[KindService], "%s: dependsOn: Service %q is not defined")...)
 	}
 	return errors.Join(errs...)
+}
+
+// mountRefErrs refuses what workload w (at) mounts that is not defined.
+func mountRefErrs(at string, w *WorkloadSpec, defined map[Kind]map[string]bool) []error {
+	var errs []error
+	for _, m := range w.Mounts {
+		if kind, name := m.Target(); !defined[kind][name] {
+			errs = append(errs, fmt.Errorf("%s: mount %s: %s %q is not defined", at, m.MountPath, kind, name))
+		}
+	}
+	return errs
+}
+
+// envFromRefErrs refuses the Secrets and keys workload w (at) takes variables from that rs lacks.
+func envFromRefErrs(rs []Resource, at string, w *WorkloadSpec) []error {
+	var errs []error
+	for _, e := range w.EnvironmentFrom {
+		if e.Secret == "" || e.Key == "" {
+			continue // reported by the workload's own validation
+		}
+		if sec := secretSpec(rs, e.Secret); sec == nil {
+			errs = append(errs, fmt.Errorf("%s: environmentFrom %s: Secret %q is not defined", at, e.Name, e.Secret))
+		} else if _, ok := sec.Values[e.Key]; !ok {
+			errs = append(errs, fmt.Errorf("%s: environmentFrom %s: Secret %q has no key %q", at, e.Name, e.Secret, e.Key))
+		}
+	}
+	return errs
+}
+
+// nameRefErrs refuses each of names not in defined, with format (at, name).
+func nameRefErrs(at string, names []string, defined map[string]bool, format string) []error {
+	var errs []error
+	for _, n := range names {
+		if !defined[n] {
+			errs = append(errs, fmt.Errorf(format, at, n))
+		}
+	}
+	return errs
 }
 
 // checkServices checks Services against their workloads and each other. One release proxy serves
 // every Service of the release on one address, so a port number belongs to one Service; a
 // listener's route belongs to one Service too.
 func checkServices(rs []Resource) error {
-	workloads := map[string]*WorkloadSpec{}
-	for _, r := range rs {
-		if w, ok := r.Spec.(*WorkloadSpec); ok {
-			workloads[r.Metadata.Name] = w
-		}
-	}
+	workloads := workloadsByName(rs)
 	var errs []error
 	ports, exposed := map[int]string{}, map[string]string{}
 	for _, r := range rs {
@@ -317,37 +329,71 @@ func checkServices(rs []Resource) error {
 		case len(w.Networks) == 0:
 			errs = append(errs, fmt.Errorf("%s: workload %q joins no network, so the release proxy cannot reach it", at, s.Workload))
 		}
-		for _, p := range s.Ports {
-			if w != nil {
-				if wp, ok := w.TargetPort(p.TargetPort); !ok {
-					errs = append(errs, fmt.Errorf("%s: port %s: targetPort %q is not a port of workload %q", at, p.Name, p.TargetPort, s.Workload))
-				} else if wp.Protocol != "tcp" {
-					errs = append(errs, fmt.Errorf("%s: port %s: targetPort %q is %s; services carry tcp only", at, p.Name, p.TargetPort, wp.Protocol))
-				}
-			}
-			if other, dup := ports[p.Port]; dup {
-				errs = append(errs, fmt.Errorf("%s: port %d is already used by %s %q (one release proxy serves every service of the release)", at, p.Port, KindService, other))
-			}
-			ports[p.Port] = r.Metadata.Name
-		}
-		for _, e := range s.Expose {
-			key := e.Listener + " " + e.route()
-			if other, dup := exposed[key]; dup && other != r.Metadata.Name {
-				errs = append(errs, fmt.Errorf("%s: listener %s %s is already used by %s %q", at, e.Listener, e.route(), KindService, other))
-			}
-			exposed[key] = r.Metadata.Name
-		}
-		for _, name := range s.TLSSecrets() {
-			sec := secretSpec(rs, name)
-			switch {
-			case sec == nil:
-				errs = append(errs, fmt.Errorf("%s: tls secret %q is not defined", at, name))
-			case sec.Values[TLSCertKey] == "" || sec.Values[TLSKeyKey] == "":
-				errs = append(errs, fmt.Errorf("%s: tls secret %q needs %s and %s", at, name, TLSCertKey, TLSKeyKey))
-			}
-		}
+		errs = append(errs, servicePortErrs(at, r.Metadata.Name, s, w, ports)...)
+		errs = append(errs, exposeConflictErrs(at, r.Metadata.Name, s, exposed)...)
+		errs = append(errs, tlsSecretErrs(rs, at, s)...)
 	}
 	return errors.Join(errs...)
+}
+
+// workloadsByName are the workloads of rs by name.
+func workloadsByName(rs []Resource) map[string]*WorkloadSpec {
+	workloads := map[string]*WorkloadSpec{}
+	for _, r := range rs {
+		if w, ok := r.Spec.(*WorkloadSpec); ok {
+			workloads[r.Metadata.Name] = w
+		}
+	}
+	return workloads
+}
+
+// servicePortErrs checks the ports of Service name (at) against its workload w (nil: undefined)
+// and the ports other Services took (ports, which it adds to).
+func servicePortErrs(at, name string, s *ServiceSpec, w *WorkloadSpec, ports map[int]string) []error {
+	var errs []error
+	for _, p := range s.Ports {
+		if w != nil {
+			if wp, ok := w.TargetPort(p.TargetPort); !ok {
+				errs = append(errs, fmt.Errorf("%s: port %s: targetPort %q is not a port of workload %q", at, p.Name, p.TargetPort, s.Workload))
+			} else if wp.Protocol != "tcp" {
+				errs = append(errs, fmt.Errorf("%s: port %s: targetPort %q is %s; services carry tcp only", at, p.Name, p.TargetPort, wp.Protocol))
+			}
+		}
+		if other, dup := ports[p.Port]; dup {
+			errs = append(errs, fmt.Errorf("%s: port %d is already used by %s %q (one release proxy serves every service of the release)", at, p.Port, KindService, other))
+		}
+		ports[p.Port] = name
+	}
+	return errs
+}
+
+// exposeConflictErrs refuses a listener route of Service name (at) another Service exposed
+// (exposed, which it adds to).
+func exposeConflictErrs(at, name string, s *ServiceSpec, exposed map[string]string) []error {
+	var errs []error
+	for _, e := range s.Expose {
+		key := e.Listener + " " + e.route()
+		if other, dup := exposed[key]; dup && other != name {
+			errs = append(errs, fmt.Errorf("%s: listener %s %s is already used by %s %q", at, e.Listener, e.route(), KindService, other))
+		}
+		exposed[key] = name
+	}
+	return errs
+}
+
+// tlsSecretErrs refuses a TLS Secret of s (at) that rs lacks or that has no certificate and key.
+func tlsSecretErrs(rs []Resource, at string, s *ServiceSpec) []error {
+	var errs []error
+	for _, name := range s.TLSSecrets() {
+		sec := secretSpec(rs, name)
+		switch {
+		case sec == nil:
+			errs = append(errs, fmt.Errorf("%s: tls secret %q is not defined", at, name))
+		case sec.Values[TLSCertKey] == "" || sec.Values[TLSKeyKey] == "":
+			errs = append(errs, fmt.Errorf("%s: tls secret %q needs %s and %s", at, name, TLSCertKey, TLSKeyKey))
+		}
+	}
+	return errs
 }
 
 func secretSpec(rs []Resource, name string) *SecretSpec {

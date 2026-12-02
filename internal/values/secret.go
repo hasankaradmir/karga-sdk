@@ -22,37 +22,44 @@ func SecretPaths(schema []byte) ([][]string, error) {
 	if err := json.Unmarshal(schema, &root); err != nil {
 		return nil, fmt.Errorf("values.schema.json: %w", err)
 	}
-	var out [][]string
-	following := map[string]bool{} // $refs on the current path, so recursive schemas stop
-	var walk func(node any, path []string)
-	walk = func(node any, path []string) {
-		m, ok := node.(map[string]any)
-		if !ok {
-			return
-		}
-		if ref, ok := m["$ref"].(string); ok && !following[ref] {
-			following[ref] = true
-			walk(resolveRef(root, ref), path)
-			delete(following, ref)
-		}
-		if w, _ := m["writeOnly"].(bool); w && len(path) > 0 {
-			out = append(out, append([]string(nil), path...))
-			return
-		}
-		subschemas(m, func(sub any, step string, instance bool) {
-			if !instance {
-				return // a definition counts where it is referenced
-			}
-			if step == "" {
-				walk(sub, path)
-			} else {
-				walk(sub, append(slices.Clip(path), step))
-			}
-		})
+	w := secretWalk{root: root, following: map[string]bool{"#": true}}
+	w.walk(root, nil)
+	return w.out, nil
+}
+
+// secretWalk is a walk of a schema for its writeOnly paths: the schema's root, the $refs on the
+// current path (so recursive schemas stop), and the paths found.
+type secretWalk struct {
+	root      any
+	following map[string]bool
+	out       [][]string
+}
+
+// walk records the writeOnly paths below node, the schema of the value at path.
+func (w *secretWalk) walk(node any, path []string) {
+	m, ok := node.(map[string]any)
+	if !ok {
+		return
 	}
-	following["#"] = true
-	walk(root, nil)
-	return out, nil
+	if ref, ok := m["$ref"].(string); ok && !w.following[ref] {
+		w.following[ref] = true
+		w.walk(resolveRef(w.root, ref), path)
+		delete(w.following, ref)
+	}
+	if wo, _ := m["writeOnly"].(bool); wo && len(path) > 0 {
+		w.out = append(w.out, append([]string(nil), path...))
+		return
+	}
+	subschemas(m, func(sub any, step string, instance bool) {
+		if !instance {
+			return // a definition counts where it is referenced
+		}
+		if step == "" {
+			w.walk(sub, path)
+		} else {
+			w.walk(sub, append(slices.Clip(path), step))
+		}
+	})
 }
 
 // resolveRef resolves a local reference: a JSON pointer ("#/$defs/a") or an anchor ("#a", a
@@ -150,13 +157,7 @@ func maskAt(v any, path []string, with any) any {
 	}
 	switch t := v.(type) {
 	case map[string]any:
-		if path[0] == Any {
-			for k, c := range t {
-				t[k] = maskAt(c, path[1:], with)
-			}
-		} else if c, ok := t[path[0]]; ok {
-			t[path[0]] = maskAt(c, path[1:], with)
-		}
+		maskInMap(t, path, with)
 	case []any:
 		if path[0] == Any {
 			for i, c := range t {
@@ -165,4 +166,15 @@ func maskAt(v any, path []string, with any) any {
 		}
 	}
 	return v
+}
+
+// maskInMap masks path in map m: below every key (Any) or below the key path names.
+func maskInMap(m map[string]any, path []string, with any) {
+	if path[0] == Any {
+		for k, c := range m {
+			m[k] = maskAt(c, path[1:], with)
+		}
+	} else if c, ok := m[path[0]]; ok {
+		m[path[0]] = maskAt(c, path[1:], with)
+	}
 }

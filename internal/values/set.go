@@ -108,30 +108,52 @@ func set(cur, seed any, steps []step, val any, grown *int) (any, error) {
 	if len(steps) == 0 {
 		return val, nil
 	}
+	if steps[0].isIdx {
+		return setIndex(cur, seed, steps, val, grown)
+	}
+	return setKey(cur, seed, steps, val, grown)
+}
+
+// setIndex sets val at steps in the list cur, whose first step is an index; a list too short grows
+// (by at most maxListGrowth elements over all the sets).
+func setIndex(cur, seed any, steps []step, val any, grown *int) (any, error) {
 	s := steps[0]
-	if s.isIdx {
-		list, ok := cur.([]any)
-		seedList, _ := seed.([]any)
-		if !ok && cur == nil {
-			list, _ = deepCopy(seedList).([]any)
-		}
-		if add := s.index + 1 - len(list); add > 0 {
-			if *grown += add; *grown > maxListGrowth {
-				return nil, fmt.Errorf("the sets add more than %d list elements", maxListGrowth)
-			}
-			list = append(list, make([]any, add)...)
-		}
-		var childSeed any
-		if s.index < len(seedList) {
-			childSeed = seedList[s.index]
-		}
-		child, err := set(list[s.index], childSeed, steps[1:], val, grown)
-		if err != nil {
-			return nil, err
-		}
-		list[s.index] = child
+	list, ok := cur.([]any)
+	seedList, _ := seed.([]any)
+	if !ok && cur == nil {
+		list, _ = deepCopy(seedList).([]any)
+	}
+	list, err := growList(list, s.index, grown)
+	if err != nil {
+		return nil, err
+	}
+	var childSeed any
+	if s.index < len(seedList) {
+		childSeed = seedList[s.index]
+	}
+	child, err := set(list[s.index], childSeed, steps[1:], val, grown)
+	if err != nil {
+		return nil, err
+	}
+	list[s.index] = child
+	return list, nil
+}
+
+// growList makes list long enough to hold index, counting what it adds in grown.
+func growList(list []any, index int, grown *int) ([]any, error) {
+	add := index + 1 - len(list)
+	if add <= 0 {
 		return list, nil
 	}
+	if *grown += add; *grown > maxListGrowth {
+		return nil, fmt.Errorf("the sets add more than %d list elements", maxListGrowth)
+	}
+	return append(list, make([]any, add)...), nil
+}
+
+// setKey sets val at steps in the map cur, whose first step is a key.
+func setKey(cur, seed any, steps []step, val any, grown *int) (any, error) {
+	s := steps[0]
 	m, ok := cur.(map[string]any)
 	if !ok {
 		// a.b=c replaces a scalar or list at a with a map, like a values file would.

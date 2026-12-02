@@ -46,6 +46,15 @@ type Options struct {
 
 // New serves b.
 func New(b api.Backend, opts Options) *Server {
+	s := &Server{b: b, opts: withDefaults(opts), mux: http.NewServeMux()}
+	s.releaseRoutes(b)
+	s.gatewayRoutes(b)
+	s.streamRoutes()
+	return s
+}
+
+// withDefaults is opts with the limits and functions it leaves unset.
+func withDefaults(opts Options) Options {
 	if opts.MaxRequest == 0 {
 		opts.MaxRequest = 64 << 20
 	}
@@ -58,7 +67,11 @@ func New(b api.Backend, opts Options) *Server {
 	if opts.Classify == nil {
 		opts.Classify = func(error) error { return nil }
 	}
-	s := &Server{b: b, opts: opts, mux: http.NewServeMux()}
+	return opts
+}
+
+// releaseRoutes serves b's release requests.
+func (s *Server) releaseRoutes(b api.Backend) {
 	s.mux.HandleFunc("POST /release/install", deploy(s, func(ctx context.Context, req api.InstallRequest, pkg []byte, progress func(api.Event)) (*api.Result, error) {
 		req.Archive = pkg
 		return b.Install(ctx, req, progress)
@@ -84,6 +97,10 @@ func New(b api.Backend, opts Options) *Server {
 	s.mux.HandleFunc("POST /release/reconcile", mutation(s, b.Reconcile))
 	s.mux.HandleFunc("POST /release/pause", mutation(s, noResult(b.Pause)))
 	s.mux.HandleFunc("POST /release/resume", mutation(s, noResult(b.Resume)))
+}
+
+// gatewayRoutes serves b's gateway requests.
+func (s *Server) gatewayRoutes(b api.Backend) {
 	s.mux.HandleFunc("POST /gateway/routes", handle(s, func(ctx context.Context, _ struct{}) ([]api.Exposed, error) { return b.ListGatewayRoutes(ctx) }))
 	s.mux.HandleFunc("POST /gateway/health", handle(s, func(ctx context.Context, _ struct{}) (api.GatewayState, error) { return b.GetGatewayHealth(ctx) }))
 	s.mux.HandleFunc("POST /gateway/settings", handle(s, func(ctx context.Context, _ struct{}) (api.GatewaySettings, error) { return b.GetGatewaySettings(ctx) }))
@@ -91,12 +108,15 @@ func New(b api.Backend, opts Options) *Server {
 	s.mux.HandleFunc("POST /gateway/apply", mutation(s, b.ApplyGateway))
 	s.mux.HandleFunc("POST /gateway/get", handle(s, b.GetGateway))
 	s.mux.HandleFunc("POST /gateway/history", handle(s, func(ctx context.Context, _ struct{}) ([]api.GatewayRevision, error) { return b.ListGatewayHistory(ctx) }))
+}
+
+// streamRoutes serves the requests that stream: logs, exec and volume data.
+func (s *Server) streamRoutes() {
 	s.mux.HandleFunc("POST /release/logs", s.logs)
 	s.mux.HandleFunc("POST /release/exec", s.exec)
 	s.mux.HandleFunc("POST /volume/backup", s.volumeBackup)
 	s.mux.HandleFunc("POST /volume/restore", s.volumeRestore)
 	s.mux.HandleFunc("POST /volume/undo-restore", s.volumeUndoRestore)
-	return s
 }
 
 // ServeHTTP implements http.Handler. A path it does not serve is an incompatibility: the client
@@ -291,30 +311,40 @@ func (s *Server) watchEvents(w http.ResponseWriter, r *http.Request) {
 // decodeWithPackage reads a multipart deploy request: its "request" part into req, then its
 // "package" part, the package archive, which it returns. It returns nil when it answered an error.
 func (s *Server) decodeWithPackage(w http.ResponseWriter, r *http.Request, req any) []byte {
-	var pkg []byte
 	mr, err := r.MultipartReader()
-	if err == nil {
-		var p *multipart.Part
-		if p, err = mr.NextPart(); err == nil && p.FormName() != "request" {
-			err = fmt.Errorf("the first part is %q, not request", p.FormName())
-		}
-		if err == nil {
-			if !s.decodeFrom(w, p, req) {
-				return nil
-			}
-			if p, err = mr.NextPart(); err == nil && p.FormName() != "package" {
-				err = fmt.Errorf("the second part is %q, not package", p.FormName())
-			}
-		}
-		if err == nil {
-			pkg, err = readLimited(p, s.opts.MaxRequest)
-		}
-	}
 	if err != nil {
-		s.writeError(w, fmt.Errorf("%w: %w", api.ErrInvalid, err))
+		return s.invalid(w, err)
+	}
+	p, err := nextPart(mr, "first", "request")
+	if err != nil {
+		return s.invalid(w, err)
+	}
+	if !s.decodeFrom(w, p, req) {
 		return nil
 	}
+	if p, err = nextPart(mr, "second", "package"); err != nil {
+		return s.invalid(w, err)
+	}
+	pkg, err := readLimited(p, s.opts.MaxRequest)
+	if err != nil {
+		return s.invalid(w, err)
+	}
 	return pkg
+}
+
+// nextPart reads the next part of mr, which must be named want (the ordinal part).
+func nextPart(mr *multipart.Reader, ordinal, want string) (*multipart.Part, error) {
+	p, err := mr.NextPart()
+	if err == nil && p.FormName() != want {
+		err = fmt.Errorf("the %s part is %q, not %s", ordinal, p.FormName(), want)
+	}
+	return p, err
+}
+
+// invalid answers err as an invalid request; it returns nil for decodeWithPackage to return.
+func (s *Server) invalid(w http.ResponseWriter, err error) []byte {
+	s.writeError(w, fmt.Errorf("%w: %w", api.ErrInvalid, err))
+	return nil
 }
 
 // readLimited reads r, refusing more than max bytes.
