@@ -84,8 +84,8 @@ never ignored. [COMPATIBILITY.md](COMPATIBILITY.md) says what may change.
 make test lint
 ```
 
-Changes to the API or the package format are made here first; karga-agent and the CLI then
-require the new commit.
+Changes to the API or the package format are made here first and tagged as a v0.2 patch version
+([COMPATIBILITY.md](COMPATIBILITY.md)); karga-agent and the CLI then require that version.
 
 ## License
 
