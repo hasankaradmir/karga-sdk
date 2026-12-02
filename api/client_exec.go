@@ -74,19 +74,29 @@ func execOutput(ctx context.Context, conn io.Reader, stdout, stderr io.Writer) (
 			}
 			return -1, fmt.Errorf("exec: %w", err)
 		}
-		switch typ {
-		case wire.FrameStdout:
-			_, _ = stdout.Write(p)
-		case wire.FrameStderr:
-			_, _ = stderr.Write(p)
-		case wire.FrameExit:
-			return strconv.Atoi(strings.TrimSpace(string(p)))
-		case wire.FrameError:
-			var e wire.ErrorResponse
-			if json.Unmarshal(p, &e) != nil {
-				return -1, errors.New(string(p))
-			}
-			return -1, remote(e.Error, e.Code, Reason(e.Reason))
+		if code, done, err := outputFrame(typ, p, stdout, stderr); done {
+			return code, err
 		}
 	}
+}
+
+// outputFrame passes one output frame to stdout or stderr; done says the command ended, with its
+// exit code or the server's error.
+func outputFrame(typ byte, p []byte, stdout, stderr io.Writer) (code int, done bool, err error) {
+	switch typ {
+	case wire.FrameStdout:
+		_, _ = stdout.Write(p)
+	case wire.FrameStderr:
+		_, _ = stderr.Write(p)
+	case wire.FrameExit:
+		code, err := strconv.Atoi(strings.TrimSpace(string(p)))
+		return code, true, err
+	case wire.FrameError:
+		var e wire.ErrorResponse
+		if json.Unmarshal(p, &e) != nil {
+			return -1, true, errors.New(string(p))
+		}
+		return -1, true, remote(e.Error, e.Code, Reason(e.Reason))
+	}
+	return 0, false, nil
 }

@@ -420,17 +420,8 @@ func (c *Client) WatchEvents(ctx context.Context, req EventsRequest, fn func(Ope
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 64<<10), maxLine)
 	for sc.Scan() {
-		var l wire.EventLine[Operation]
-		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
-			return fmt.Errorf("karga-agent: %w", err)
-		}
-		if l.Error != "" {
-			return remote(l.Error, l.Code, Reason(l.Reason))
-		}
-		if l.Operation != nil {
-			if err := fn(*l.Operation); err != nil {
-				return err
-			}
+		if err := eventLine(sc.Bytes(), fn); err != nil {
+			return err
 		}
 	}
 	if ctx.Err() != nil {
@@ -440,6 +431,21 @@ func (c *Client) WatchEvents(ctx context.Context, req EventsRequest, fn func(Ope
 		return fmt.Errorf("%w: %w", ErrDisconnected, err)
 	}
 	return ErrDisconnected
+}
+
+// eventLine passes the operation of one watch line to fn, or returns the error it carries.
+func eventLine(line []byte, fn func(Operation) error) error {
+	var l wire.EventLine[Operation]
+	if err := json.Unmarshal(line, &l); err != nil {
+		return fmt.Errorf("karga-agent: %w", err)
+	}
+	if l.Error != "" {
+		return remote(l.Error, l.Code, Reason(l.Reason))
+	}
+	if l.Operation != nil {
+		return fn(*l.Operation)
+	}
+	return nil
 }
 
 // Reconcile implements Backend.

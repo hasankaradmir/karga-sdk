@@ -46,6 +46,15 @@ type Options struct {
 
 // New serves b.
 func New(b api.Backend, opts Options) *Server {
+	s := &Server{b: b, opts: withDefaults(opts), mux: http.NewServeMux()}
+	s.releaseRoutes(b)
+	s.gatewayRoutes(b)
+	s.streamRoutes()
+	return s
+}
+
+// withDefaults is opts with the limits and functions it leaves unset.
+func withDefaults(opts Options) Options {
 	if opts.MaxRequest == 0 {
 		opts.MaxRequest = 64 << 20
 	}
@@ -58,7 +67,11 @@ func New(b api.Backend, opts Options) *Server {
 	if opts.Classify == nil {
 		opts.Classify = func(error) error { return nil }
 	}
-	s := &Server{b: b, opts: opts, mux: http.NewServeMux()}
+	return opts
+}
+
+// releaseRoutes serves b's release requests.
+func (s *Server) releaseRoutes(b api.Backend) {
 	s.mux.HandleFunc("POST /release/install", deploy(s, func(ctx context.Context, req api.InstallRequest, pkg []byte, progress func(api.Event)) (*api.Result, error) {
 		req.Archive = pkg
 		return b.Install(ctx, req, progress)
@@ -84,6 +97,10 @@ func New(b api.Backend, opts Options) *Server {
 	s.mux.HandleFunc("POST /release/reconcile", mutation(s, b.Reconcile))
 	s.mux.HandleFunc("POST /release/pause", mutation(s, noResult(b.Pause)))
 	s.mux.HandleFunc("POST /release/resume", mutation(s, noResult(b.Resume)))
+}
+
+// gatewayRoutes serves b's gateway requests.
+func (s *Server) gatewayRoutes(b api.Backend) {
 	s.mux.HandleFunc("POST /gateway/routes", handle(s, func(ctx context.Context, _ struct{}) ([]api.Exposed, error) { return b.ListGatewayRoutes(ctx) }))
 	s.mux.HandleFunc("POST /gateway/health", handle(s, func(ctx context.Context, _ struct{}) (api.GatewayState, error) { return b.GetGatewayHealth(ctx) }))
 	s.mux.HandleFunc("POST /gateway/settings", handle(s, func(ctx context.Context, _ struct{}) (api.GatewaySettings, error) { return b.GetGatewaySettings(ctx) }))
@@ -91,12 +108,15 @@ func New(b api.Backend, opts Options) *Server {
 	s.mux.HandleFunc("POST /gateway/apply", mutation(s, b.ApplyGateway))
 	s.mux.HandleFunc("POST /gateway/get", handle(s, b.GetGateway))
 	s.mux.HandleFunc("POST /gateway/history", handle(s, func(ctx context.Context, _ struct{}) ([]api.GatewayRevision, error) { return b.ListGatewayHistory(ctx) }))
+}
+
+// streamRoutes serves the requests that stream: logs, exec and volume data.
+func (s *Server) streamRoutes() {
 	s.mux.HandleFunc("POST /release/logs", s.logs)
 	s.mux.HandleFunc("POST /release/exec", s.exec)
 	s.mux.HandleFunc("POST /volume/backup", s.volumeBackup)
 	s.mux.HandleFunc("POST /volume/restore", s.volumeRestore)
 	s.mux.HandleFunc("POST /volume/undo-restore", s.volumeUndoRestore)
-	return s
 }
 
 // ServeHTTP implements http.Handler. A path it does not serve is an incompatibility: the client
