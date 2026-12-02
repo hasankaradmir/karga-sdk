@@ -425,26 +425,38 @@ func (s *WorkloadSpec) validatePorts() error {
 func (s *WorkloadSpec) validateMounts() error {
 	var errs []error
 	for i, m := range s.Mounts {
-		set := 0
-		for _, v := range []string{m.Volume, m.Config, m.Secret} {
-			if v != "" {
-				set++
-			}
-		}
-		if set != 1 {
+		if !oneTarget(m) {
 			errs = append(errs, fmt.Errorf("spec.mounts[%d]: exactly one of volume, config or secret is required", i))
 		}
 		if !path.IsAbs(m.MountPath) {
 			errs = append(errs, fmt.Errorf("spec.mounts[%d].mountPath: %q must be an absolute path", i, m.MountPath))
 		}
-		for j, o := range s.Mounts[:i] {
-			a, b := path.Clean(o.MountPath), path.Clean(m.MountPath)
-			if a == b || strings.HasPrefix(b, a+"/") || strings.HasPrefix(a, b+"/") || a == "/" || b == "/" {
-				errs = append(errs, fmt.Errorf("spec.mounts[%d].mountPath: %q overlaps spec.mounts[%d] (%q)", i, m.MountPath, j, o.MountPath))
-			}
-		}
+		errs = append(errs, mountOverlaps(i, m, s.Mounts[:i])...)
 	}
 	return errors.Join(errs...)
+}
+
+// oneTarget reports whether m mounts exactly one of a volume, a config or a secret.
+func oneTarget(m Mount) bool {
+	set := 0
+	for _, v := range []string{m.Volume, m.Config, m.Secret} {
+		if v != "" {
+			set++
+		}
+	}
+	return set == 1
+}
+
+// mountOverlaps refuses mount i (m) where it overlaps one of the mounts before it.
+func mountOverlaps(i int, m Mount, before []Mount) []error {
+	var errs []error
+	for j, o := range before {
+		a, b := path.Clean(o.MountPath), path.Clean(m.MountPath)
+		if a == b || strings.HasPrefix(b, a+"/") || strings.HasPrefix(a, b+"/") || a == "/" || b == "/" {
+			errs = append(errs, fmt.Errorf("spec.mounts[%d].mountPath: %q overlaps spec.mounts[%d] (%q)", i, m.MountPath, j, o.MountPath))
+		}
+	}
+	return errs
 }
 
 func (s *WorkloadSpec) validateDependsOn() error {
@@ -491,6 +503,17 @@ func (hc *HealthCheck) validate(ports []Port) error {
 	if hc == nil {
 		return nil
 	}
+	errs := hc.typeErrs(ports)
+	errs = append(errs, hc.durationErrs()...)
+	if hc.Retries < 0 {
+		errs = append(errs, errors.New("spec.healthCheck.retries must not be negative"))
+	}
+	return errors.Join(errs...)
+}
+
+// typeErrs checks what hc's type needs: a command for exec; a tcp port of the workload (ports), and
+// for http a path, for tcp and http.
+func (hc *HealthCheck) typeErrs(ports []Port) []error {
 	var errs []error
 	switch hc.Type {
 	case HealthExec:
@@ -510,6 +533,12 @@ func (hc *HealthCheck) validate(ports []Port) error {
 	default:
 		errs = append(errs, fmt.Errorf("spec.healthCheck.type: %q is not supported (want exec, tcp or http)", hc.Type))
 	}
+	return errs
+}
+
+// durationErrs refuses durations of hc that are set but not positive.
+func (hc *HealthCheck) durationErrs() []error {
+	var errs []error
 	for name, d := range map[string]string{"interval": hc.Interval, "timeout": hc.Timeout, "startPeriod": hc.StartPeriod} {
 		if d == "" {
 			continue
@@ -518,10 +547,7 @@ func (hc *HealthCheck) validate(ports []Port) error {
 			errs = append(errs, fmt.Errorf("spec.healthCheck.%s: %q is not a positive duration", name, d))
 		}
 	}
-	if hc.Retries < 0 {
-		errs = append(errs, errors.New("spec.healthCheck.retries must not be negative"))
-	}
-	return errors.Join(errs...)
+	return errs
 }
 
 func (r *Resources) validate() error {
